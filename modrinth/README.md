@@ -19,7 +19,7 @@ This is the "Versions" page: one upload per release.
 | Version title | `Anvil Order 0.3.0` |
 | Release channel | Release |
 | Loaders | Fabric |
-| Game versions | 26.4.1 |
+| Game versions | 26.4, 26.4.1 |
 | Changelog | paste [`versions/1.1.1.md`](versions/1.1.1.md) |
 | Dependencies | **Fabric API**: required. **Mod Menu**: optional |
 

@@ -26,7 +26,11 @@
     "dependencies": {
       "fabric-api": "required",
       "modmenu": "optional"
-    }
+    },
+    "game_versions": [
+      "26.4",
+      "26.4.1"
+    ]
   },
   "disclosures": {
     "ai_content": [
