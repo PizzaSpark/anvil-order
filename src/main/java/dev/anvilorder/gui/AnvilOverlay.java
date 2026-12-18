@@ -1,6 +1,7 @@
 package dev.anvilorder.gui;
 
 import dev.anvilorder.AnvilOrderClient;
+import dev.anvilorder.config.AnvilOrderConfig;
 import dev.anvilorder.mixin.ContainerScreenAccessor;
 import dev.anvilorder.plan.Catalog;
 import dev.anvilorder.plan.Ingredient;
@@ -21,9 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AnvilScreen;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -46,14 +45,14 @@ public final class AnvilOverlay {
 
 	public static void register() {
 		ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-			if (!(screen instanceof AnvilScreen anvil)) return;
+			if (!(screen instanceof AnvilScreen anvil) || !AnvilOrderConfig.get().showOverlay) return;
 			note = null;
 			ScreenEvents.afterExtract(screen).register((s, g) -> extract(anvil, g));
 			ScreenEvents.afterTick(screen).register(s -> tick(anvil));
 			ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> {
 				if (!Ui.inside(event.x(), event.y(), panelX, panelY, panelW, panelH)) return true;
 				if (HITS.click(event.x(), event.y(), event.button())) {
-					Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.6F));
+					Ui.clickSound();
 				}
 				return false; // never let a click on the panel reach the anvil (it would drop the held item)
 			});
@@ -76,7 +75,7 @@ public final class AnvilOverlay {
 		ItemStack left = menu.getSlot(AnvilMenu.INPUT_SLOT).getItem();
 		ItemStack right = menu.getSlot(AnvilMenu.ADDITIONAL_SLOT).getItem();
 		boolean ready = plan.matches(left, step.target()) && plan.matches(right, step.sacrifice());
-		if (PlanState.ready && !ready && left.isEmpty() && right.isEmpty()) {
+		if (AnvilOrderConfig.get().autoAdvance && PlanState.ready && !ready && left.isEmpty() && right.isEmpty()) {
 			// Both inputs were used up: did the result land on the cursor or in the inventory?
 			if (plan.matches(menu.getCarried(), step.result()) || inInventory(plan, step.result())) PlanState.step++;
 		}
@@ -127,7 +126,13 @@ public final class AnvilOverlay {
 
 		int rightSpace = screen.width - (left + iw) - 6;
 		int leftSpace = left - 6;
-		if (rightSpace >= WIDTH || rightSpace >= leftSpace) {
+		AnvilOrderConfig.Side side = AnvilOrderConfig.get().overlaySide;
+		boolean right = switch (side) {
+			case RIGHT -> true;
+			case LEFT -> false;
+			case AUTO -> rightSpace >= WIDTH || rightSpace >= leftSpace;
+		};
+		if (right) {
 			panelW = Math.max(MIN_WIDTH, Math.min(WIDTH, rightSpace));
 			panelX = Math.min(left + iw + 4, screen.width - panelW - 2);
 		} else {
@@ -139,7 +144,7 @@ public final class AnvilOverlay {
 
 		Plan plan = PlanState.following;
 		if (plan != null && plan.possible()) {
-			highlightSlots(screen, g, plan, left, top);
+			if (AnvilOrderConfig.get().highlightSlots) highlightSlots(screen, g, plan, left, top);
 			drawFollowing(screen, g, font, plan, maxH);
 		} else {
 			drawIdle(screen, g, font, ih);

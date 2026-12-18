@@ -26,6 +26,13 @@ final class Ui {
 
 	private Ui() {}
 
+	static void clickSound() {
+		if (dev.anvilorder.config.AnvilOrderConfig.get().sounds) {
+			net.minecraft.client.Minecraft.getInstance().getSoundManager().play(
+				net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.6F));
+		}
+	}
+
 	/** A box with clipped corners, which reads as rounded at GUI scale. */
 	static void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int fill, int border) {
 		g.fill(x + 1, y, x + w - 1, y + 1, border);

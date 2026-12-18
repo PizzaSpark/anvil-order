@@ -1,7 +1,10 @@
 package dev.anvilorder.test;
 
 import dev.anvilorder.gui.AnvilOverlay;
+import com.terraformersmc.modmenu.ModMenu;
+import com.terraformersmc.modmenu.api.ModMenuApi;
 import dev.anvilorder.gui.PlannerScreen;
+import dev.anvilorder.gui.SettingsScreen;
 import dev.anvilorder.plan.Catalog;
 import dev.anvilorder.plan.Plan;
 import dev.anvilorder.plan.PlanState;
@@ -29,6 +32,20 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		// 0. Mod Menu: the mod is listed with its icon and blurb, and "Configure" opens our settings
+		ctx.setScreen(() -> ModMenuApi.createModsScreen(null));
+		ctx.waitTicks(10);
+		ctx.getInput().typeChars("anvil");
+		ctx.waitTicks(10);
+		ctx.takeScreenshot("anvil-order-0a-modmenu-list");
+		boolean hasConfig = ctx.computeOnClient(mc -> ModMenu.hasConfigScreen("anvil-order"));
+		if (!hasConfig) throw new AssertionError("Mod Menu does not see our settings screen");
+		ctx.setScreen(() -> ModMenu.getConfigScreen("anvil-order", ModMenuApi.createModsScreen(null)));
+		ctx.waitTicks(5);
+		if (!ctx.computeOnClient(mc -> mc.gui.screen() instanceof SettingsScreen)) throw new AssertionError("Configure did not open SettingsScreen");
+		ctx.takeScreenshot("anvil-order-0b-settings");
+		ctx.setScreen(() -> null);
+
 		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
 			TestServerContext server = sp.getServer();
 			ctx.waitTicks(40);

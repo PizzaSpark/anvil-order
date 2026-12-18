@@ -4,18 +4,35 @@
 	"version": "${version}",
 	"name": "Anvil Order",
 	"description": "Finds the cheapest order to combine enchanted books in an anvil, plans from your inventory, and guides you step by step at the anvil.",
-	"authors": [],
+	"authors": [
+		"PizzaSpark"
+	],
 	"license": "MIT",
 	"icon": "assets/anvil-order/icon.png",
 	"environment": "client",
 	"entrypoints": {
-		"client": ["dev.anvilorder.AnvilOrderClient"]
+		"client": [
+			"dev.anvilorder.AnvilOrderClient"
+		],
+		"modmenu": [
+			"dev.anvilorder.compat.ModMenuIntegration"
+		]
 	},
-	"mixins": ["anvil-order.mixins.json"],
+	"mixins": [
+		"anvil-order.mixins.json"
+	],
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.4",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"custom": {
+		"modmenu": {
+			"update_checker": false
+		}
 	}
 }

@@ -17,6 +17,7 @@ public class AnvilOrderClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		KeyMappingHelper.registerKeyMapping(OPEN);
+		dev.anvilorder.plan.PlanState.objective = dev.anvilorder.config.AnvilOrderConfig.get().defaultObjective;
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			while (OPEN.consumeClick()) {
 				if (client.player != null && client.level != null && client.gui.screen() == null) {

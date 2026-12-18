@@ -19,10 +19,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -184,7 +182,11 @@ public class PlannerScreen extends Screen {
 		Component inv = Component.translatable("anvilorder.tab.inventory");
 		int tw1 = font.width(manual) + 14;
 		int tw2 = font.width(inv) + 14;
-		int tx = x0 + w - 8 - tw1 - tw2 - 2;
+		Component gear = Component.translatable("anvilorder.settings.button");
+		int gw = font.width(gear) + 14;
+		int gx = x0 + w - 8 - gw;
+		Ui.button(g, font, hits, gx, y0 + 5, gw, 15, gear, false, true, () -> minecraft.gui.setScreen(new SettingsScreen(this)));
+		int tx = gx - 6 - tw1 - tw2 - 2;
 		Ui.button(g, font, hits, tx, y0 + 5, tw1, 15, manual, !PlanState.inventoryMode, true, () -> PlanState.inventoryMode = false);
 		Ui.button(g, font, hits, tx + tw1 + 2, y0 + 5, tw2, 15, inv, PlanState.inventoryMode, true, () -> PlanState.inventoryMode = true);
 
@@ -591,7 +593,7 @@ public class PlannerScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (hits.click(event.x(), event.y(), event.button())) {
-			minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 0.6F));
+			Ui.clickSound();
 			return true;
 		}
 		return super.mouseClicked(event, doubleClick);
