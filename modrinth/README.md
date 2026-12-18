@@ -66,7 +66,7 @@ Based on Modrinth's Content Rules and its Content Disclosures help article (chec
 | --- | --- | --- |
 | AI-generated code | **Yes** | The mod's code was written with Claude (an AI assistant). Modrinth asks for this when "a substantial portion of the project's code is a product of AI output". |
 | AI-generated text | No | Your decision (2026-12-18): disclose AI-generated code only. |
-| AI-generated assets | No | Your decision (2026-12-18): disclose AI-generated code only, and the icon (from `art/make_icon.py`) is used on Modrinth. |
+| AI-generated assets | No | Your decision (2026-12-18): disclose AI-generated code only. |
 | AI functionality | No | Nothing uses AI while running. |
 | Contains Advertisements | No | |
 | Contains Paid Features | No | |
@@ -75,7 +75,7 @@ Based on Modrinth's Content Rules and its Content Disclosures help article (chec
 | Photosensitivity Warning | No | Nothing flashes. |
 | External System Interactions | No | It only writes its own config file, which Modrinth explicitly excludes. |
 
-**Icon note:** the icon is the 32×32 pixel art from `art/make_icon.py`, saved at 512×512 as the mod's `icon.png`. It's used on Modrinth too (your decision, 2026-12-18). `.\modrinth.ps1 sync --apply` uploads it. The gallery images are real in-game screenshots.
+**Icon note:** the icon is the mod's 512×512 pixel-art `icon.png`, also used on Modrinth. `.\modrinth.ps1 sync --apply` uploads it. The gallery images are real in-game screenshots.
 
 ## 8. Submit for review
 

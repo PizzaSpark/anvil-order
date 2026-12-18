@@ -66,10 +66,6 @@ Inside the `minecraft-mods` workspace (it provides Java 25 and Gradle's cache in
 .\build.ps1 export             # release jar to <workspace>/exports/anvil-order/anvil-order-<version>+mc<minecraft>.jar
 ```
 
-## Icon
-
-Placeholder pixel art drawn by `art/make_icon.py`. To be replaced by a hand-drawn icon before the Modrinth release.
-
 ## License
 
 [MIT](LICENSE)
