@@ -1,0 +1,83 @@
+{
+  "slug": "anvil-order",
+  "title": "Anvil Order",
+  "summary": "Find the cheapest order to combine enchanted books, right in the game.",
+  "categories": [
+    "utility"
+  ],
+  "additional_categories": [
+    "magic"
+  ],
+  "license": "MIT",
+  "client_side": "required",
+  "server_side": "unsupported",
+  "environment": "client_only",
+  "source_url": "https://github.com/PizzaSpark/anvil-order",
+  "issues_url": "https://github.com/PizzaSpark/anvil-order/issues",
+  "icon": {
+    "file": "src/main/resources/assets/anvil-order/icon.png",
+    "upload": true
+  },
+  "release": {
+    "channel": "release",
+    "loaders": [
+      "fabric"
+    ],
+    "dependencies": {
+      "fabric-api": "required",
+      "modmenu": "optional"
+    }
+  },
+  "disclosures": {
+    "ai_content": [
+      "code"
+    ]
+  },
+  "gallery": [
+    {
+      "file": "gallery/1-planner.png",
+      "title": "Planner",
+      "description": "Pick an item and enchantments and get the cheapest order, with the cost of every step."
+    },
+    {
+      "file": "gallery/2-from-inventory.png",
+      "title": "Plan from your inventory",
+      "description": "Uses the books you carry, picks the best ones and explains why it skipped others."
+    },
+    {
+      "file": "gallery/3-anvil-guide.png",
+      "title": "Anvil guide",
+      "description": "The next step beside the anvil, with the item to use outlined."
+    },
+    {
+      "file": "gallery/4-anvil-ready.png",
+      "title": "Ready to take",
+      "description": "The slots turn green when the right stacks are in."
+    },
+    {
+      "file": "gallery/5-all-done.png",
+      "title": "Done",
+      "description": "Every step checked off, with the finished item."
+    },
+    {
+      "file": "gallery/6-chest-books.png",
+      "title": "Books from nearby chests",
+      "description": "With automation on, it checks chests within reach and plans with their books too."
+    },
+    {
+      "file": "gallery/7-do-it-for-me.png",
+      "title": "Do it for me",
+      "description": "Automation fetches the books and does every anvil step, checking each price."
+    },
+    {
+      "file": "gallery/8-settings.png",
+      "title": "Settings",
+      "description": "Guide, highlights, auto-advance, default goal, sounds, and automation (off by default)."
+    },
+    {
+      "file": "gallery/9-mod-menu.png",
+      "title": "Mod Menu",
+      "description": "Configure it from Mod Menu."
+    }
+  ]
+}

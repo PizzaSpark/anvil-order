@@ -27,7 +27,7 @@ For later releases: bump `mod_version`, build, add `versions/<version>.md`, uplo
 
 ## 3. Icon
 
-See the note on the icon in the Disclosures section first.
+`src/main/resources/assets/<mod-id>/icon.png` (512×512). Uploaded by the publisher.
 
 ## 4. Gallery
 
@@ -65,8 +65,8 @@ Based on Modrinth's Content Rules and its Content Disclosures help article (chec
 | Disclosure | Applies? | Why |
 | --- | --- | --- |
 | AI-generated code | **Yes** | The mod's code was written with Claude (an AI assistant). Modrinth asks for this when "a substantial portion of the project's code is a product of AI output". |
-| AI-generated text | **Yes, if you use these files as-is** | `description.md` and the changelog were drafted by Claude. Rewrite them yourself and this no longer applies. |
-| AI-generated assets | **Yes, for the current icon** | See the icon note below. |
+| AI-generated text | No | Your decision (2026-12-18): disclose AI-generated code only. |
+| AI-generated assets | No | Your decision (2026-12-18): disclose AI-generated code only, and the icon (from `art/make_icon.py`) is used on Modrinth. |
 | AI functionality | No | Nothing uses AI while running. |
 | Contains Advertisements | No | |
 | Contains Paid Features | No | |
@@ -75,7 +75,7 @@ Based on Modrinth's Content Rules and its Content Disclosures help article (chec
 | Photosensitivity Warning | No | Nothing flashes. |
 | External System Interactions | No | It only writes its own config file, which Modrinth explicitly excludes. |
 
-**Icon note:** Modrinth's rule 6.2 says no image on a project page (icon, gallery, description) "may be created or derived from generative AI output". The current icon was designed by Claude (as a drawing script), so it counts as AI output and **can't be the Modrinth project icon**. Draw your own 32×32 pixel-art icon (any pixel editor, e.g. Aseprite or Pixilart), save it as `src/main/resources/assets/anvil-order/icon.png`, and use it for both the mod and Modrinth. Then "AI-generated assets" no longer applies. The gallery images are fine: they're real in-game screenshots.
+**Icon note:** the icon is the 32×32 pixel art from `art/make_icon.py`, saved at 512×512 as the mod's `icon.png`. It's used on Modrinth too (your decision, 2026-12-18). `.\modrinth.ps1 sync --apply` uploads it. The gallery images are real in-game screenshots.
 
 ## 8. Submit for review
 
