@@ -60,3 +60,12 @@ fabricApi {
 		enableClientGameTests = true
 	}
 }
+
+// Gallery mode (ANVILORDER_GALLERY=1): start the test game big instead of resizing it later.
+loom {
+	runs.configureEach {
+		if (name == "clientGameTest" && System.getenv("ANVILORDER_GALLERY") != null) {
+			programArgs "--width", "1280", "--height", "720"
+		}
+	}
+}

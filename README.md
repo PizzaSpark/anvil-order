@@ -53,7 +53,7 @@ Inside the `minecraft-mods` workspace (it provides Java 25 and Gradle's cache in
 
 ## Icon
 
-Pixel art drawn by `art/make_icon.py` (run it to regenerate `icon.png`).
+Placeholder pixel art drawn by `art/make_icon.py`. To be replaced by a hand-drawn icon before the Modrinth release.
 
 ## License
 

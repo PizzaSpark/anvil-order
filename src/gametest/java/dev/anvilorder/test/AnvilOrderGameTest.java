@@ -30,26 +30,44 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 		"sweeping_edge\":3", "smite\":5", "protection\":4"
 	};
 
+	/**
+	 * Set ANVILORDER_GALLERY=1 to shoot Modrinth gallery images: build.gradle starts the game at 1280x720
+	 * (resizing a running window crashes the GPU driver on this PC), and shots get "gallery-" names.
+	 */
+	private static final boolean GALLERY = System.getenv("ANVILORDER_GALLERY") != null;
+
+	private static void shot(ClientGameTestContext ctx, String name) {
+		ctx.takeScreenshot((GALLERY ? "gallery-" : "") + name);
+	}
+
 	@Override
 	public void runTest(ClientGameTestContext ctx) {
+		if (GALLERY) {
+			// GUI scale 2 at 1280x720 leaves room for full names in the panels.
+			ctx.runOnClient(mc -> mc.options.guiScale().set(2));
+			ctx.waitTicks(5);
+		}
 		// 0. Mod Menu: the mod is listed with its icon and blurb, and "Configure" opens our settings
 		ctx.setScreen(() -> ModMenuApi.createModsScreen(null));
 		ctx.waitTicks(10);
 		ctx.getInput().typeChars("anvil");
 		ctx.waitTicks(10);
-		ctx.takeScreenshot("anvil-order-0a-modmenu-list");
+		shot(ctx, "anvil-order-0a-modmenu-list");
 		boolean hasConfig = ctx.computeOnClient(mc -> ModMenu.hasConfigScreen("anvil-order"));
 		if (!hasConfig) throw new AssertionError("Mod Menu does not see our settings screen");
 		ctx.setScreen(() -> ModMenu.getConfigScreen("anvil-order", ModMenuApi.createModsScreen(null)));
 		ctx.waitTicks(5);
 		if (!ctx.computeOnClient(mc -> mc.gui.screen() instanceof SettingsScreen)) throw new AssertionError("Configure did not open SettingsScreen");
-		ctx.takeScreenshot("anvil-order-0b-settings");
+		shot(ctx, "anvil-order-0b-settings");
 		ctx.setScreen(() -> null);
 
 		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
 			TestServerContext server = sp.getServer();
 			ctx.waitTicks(40);
 			server.runCommand("gamemode survival @a");
+			server.runCommand("time set noon");
+			server.runCommand("weather clear");
+			server.runCommand("gamerule advance_time false");
 			server.runCommand("xp add @a 60 levels");
 			server.runCommand("give @a diamond_sword");
 			for (String book : BOOKS) server.runCommand("give @a enchanted_book[stored_enchantments={\"minecraft:" + book + "}]");
@@ -73,12 +91,12 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 			});
 			ctx.setScreen(PlannerScreen::new);
 			ctx.waitTicks(30);
-			ctx.takeScreenshot("anvil-order-1-planner-manual");
+			shot(ctx, "anvil-order-1-planner-manual");
 
 			// 2. Same screen, planning from the inventory
 			ctx.runOnClient(mc -> PlanState.inventoryMode = true);
 			ctx.waitTicks(30);
-			ctx.takeScreenshot("anvil-order-2-planner-inventory");
+			shot(ctx, "anvil-order-2-planner-inventory");
 			ctx.setScreen(() -> null);
 			ctx.waitTicks(5);
 
@@ -92,7 +110,7 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 			});
 			ctx.waitForScreen(AnvilScreen.class);
 			ctx.waitTicks(5);
-			ctx.takeScreenshot("anvil-order-3-anvil-idle");
+			shot(ctx, "anvil-order-3-anvil-idle");
 
 			// 4. Sword into the left slot, then "Plan from inventory"
 			server.runOnServer(s -> {
@@ -109,7 +127,7 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 			ctx.runOnClient(mc -> AnvilOverlay.planFromInventory((AnvilScreen) mc.gui.screen()));
 			ctx.waitFor(mc -> PlanState.following != null, 200);
 			ctx.waitTicks(5);
-			ctx.takeScreenshot("anvil-order-4-anvil-following");
+			shot(ctx, "anvil-order-4-anvil-following");
 
 			// 5. Do every step for real and check the guide keeps up
 			int steps = ctx.computeOnClient(mc -> PlanState.following.steps.size());
@@ -125,7 +143,7 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				ctx.waitTicks(5);
 				boolean ready = ctx.computeOnClient(mc -> PlanState.ready);
 				if (!ready) throw new AssertionError("Step " + (n + 1) + " inputs placed but overlay not ready");
-				if (n == 0) ctx.takeScreenshot("anvil-order-5-anvil-ready");
+				if (n == 0) shot(ctx, "anvil-order-5-anvil-ready");
 				int cost = ctx.computeOnClient(mc -> ((AnvilScreen) mc.gui.screen()).getMenu().getCost());
 				if (cost != step.levels()) throw new AssertionError("Step " + (n + 1) + ": anvil says " + cost + " levels, plan says " + step.levels());
 				server.runOnServer(s -> {
@@ -136,7 +154,7 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				int now = ctx.computeOnClient(mc -> PlanState.step);
 				if (now != n + 1) throw new AssertionError("Overlay did not advance after step " + (n + 1) + " (at " + now + ")");
 			}
-			ctx.takeScreenshot("anvil-order-6-anvil-done");
+			shot(ctx, "anvil-order-6-anvil-done");
 		}
 	}
 
