@@ -1,3 +1,5 @@
+<img src="src/main/resources/assets/anvil-order/icon.png" width="128" align="right" alt="Anvil Order icon">
+
 # Anvil Order
 
 Find the cheapest order to combine enchanted books in an anvil, without leaving the game.
@@ -48,6 +50,10 @@ Inside the `minecraft-mods` workspace (it provides Java 25 and Gradle's cache in
 .\build.ps1 test               # solver unit tests
 .\build.ps1 runClientGameTest  # opens the game, tests the planner, anvil guide and Mod Menu, saves screenshots
 ```
+
+## Icon
+
+Pixel art drawn by `art/make_icon.py` (run it to regenerate `icon.png`).
 
 ## License
 

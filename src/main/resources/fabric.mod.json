@@ -7,6 +7,11 @@
 	"authors": [
 		"PizzaSpark"
 	],
+	"contact": {
+		"homepage": "https://github.com/PizzaSpark/anvil-order",
+		"sources": "https://github.com/PizzaSpark/anvil-order",
+		"issues": "https://github.com/PizzaSpark/anvil-order/issues"
+	},
 	"license": "MIT",
 	"icon": "assets/anvil-order/icon.png",
 	"environment": "client",
