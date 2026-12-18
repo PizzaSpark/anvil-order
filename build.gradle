@@ -70,14 +70,15 @@ loom {
 	}
 }
 
-// .\build.ps1 export: builds and copies the release jar to <workspace>/exports/<mod id>/<mod id>-<version>+mc<minecraft>.jar
+// .\build.ps1 export: builds, then copies the release jar to <workspace>/exports/<mod id>/<mod id>-<version>+mc<minecraft>.jar.
+// The workspace is the first folder above this one that holds .tools; outside our workspace it goes to build/exports.
 tasks.register("export", Copy) {
 	group = "build"
 	description = "Copies the release jar to the workspace exports folder"
 	dependsOn tasks.named("build")
 	from(tasks.named("jar"))
-	// inside our workspace (it has .tools two levels up) use its shared exports folder; anywhere else, build/exports
-	def workspace = rootProject.file("../../.tools").isDirectory()
-	into(workspace ? rootProject.file("../../exports/${project.archives_base_name}") : layout.buildDirectory.dir("exports"))
+	def workspace = rootProject.projectDir.parentFile
+	while (workspace != null && !new File(workspace, ".tools").isDirectory()) workspace = workspace.parentFile
+	into(workspace != null ? new File(workspace, "exports/${project.archives_base_name}") : layout.buildDirectory.dir("exports").get().asFile)
 	rename { "${project.archives_base_name}-${project.mod_version}+mc${project.minecraft_version}.jar" }
 }
