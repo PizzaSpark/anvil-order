@@ -26,7 +26,8 @@ Turn on **Automation** in the settings and Anvil Order can do the clicking for y
 - **Check nearby chests:** looks in the chests, barrels and shulker boxes within reach and adds their books to the planner.
 - **Do it for me:** checks first that you have enough levels, free inventory space and an anvil in reach. Then it takes the books it needs from the chests, opens the anvil and does every step, checking each price against the plan.
 - Stops safely when something's off (a price that doesn't match, not enough levels, a full inventory). Press **O** or click **Stop** to stop it yourself.
-- It never walks anywhere: everything has to be within arm's reach.
+- **Book chests:** look at a chest and press **B** to mark it as a book chest (marked chests get a purple outline). Once you've marked some, automation only uses those and leaves your other chests alone.
+- It never walks on its own: everything has to be within arm's reach. If you have **Baritone** installed, you can let it walk to your marked chests and an anvil up to 32 blocks away.
 
 Automation is **off by default**. Some servers don't allow mods that click for you, so check the rules before turning it on there.
 

@@ -49,6 +49,8 @@ public final class AnvilOrderConfig {
 	public Speed speed = Speed.NORMAL;
 	/** Automation may look in chests, barrels and shulker boxes within reach. */
 	public boolean useChests = true;
+	/** With Baritone installed: walk to marked chests and an anvil out of reach. */
+	public boolean useBaritone = true;
 
 	public static AnvilOrderConfig get() {
 		if (instance == null) instance = load();
@@ -95,5 +97,6 @@ public final class AnvilOrderConfig {
 		automation = d.automation;
 		speed = d.speed;
 		useChests = d.useChests;
+		useBaritone = d.useBaritone;
 	}
 }

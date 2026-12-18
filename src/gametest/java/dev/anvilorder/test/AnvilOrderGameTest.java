@@ -2,6 +2,9 @@ package dev.anvilorder.test;
 
 import dev.anvilorder.gui.AnvilOverlay;
 import dev.anvilorder.auto.Automation;
+import dev.anvilorder.auto.BaritoneWalker;
+import dev.anvilorder.auto.MarkedChests;
+import dev.anvilorder.auto.Walker;
 import dev.anvilorder.config.AnvilOrderConfig;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import com.terraformersmc.modmenu.ModMenu;
@@ -163,6 +166,7 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 
 			// 7. Automation: books in a chest nearby, the mod fetches them and does the whole anvil job
 			ctx.runOnClient(mc -> {
+				MarkedChests.clear(mc); // marks from an earlier run of this test
 				AnvilOrderConfig.get().automation = true;
 				AnvilOrderConfig.get().speed = AnvilOrderConfig.Speed.FAST;
 				PlanState.stopFollowing();
@@ -225,6 +229,93 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				return n;
 			});
 			if (left != 2) throw new AssertionError("Chest should keep the 2 unusable books, has " + left);
+			ctx.runOnClient(mc -> mc.player.closeContainer());
+			ctx.waitTicks(5);
+
+			// 8. Marked chests: only marked ones are used, and a far one is walked to (a stand-in for Baritone)
+			server.runCommand("clear @a");
+			server.runCommand("xp set @a 0 points");
+			server.runCommand("xp set @a 60 levels");
+			server.runCommand("give @a diamond_sword");
+			server.runCommand("give @a enchanted_book[stored_enchantments={\"minecraft:sharpness\":5}]");
+			BlockPos[] spots = server.computeOnServer(s -> {
+				ServerPlayer p = s.getPlayerList().getPlayers().getFirst();
+				BlockPos feet = p.blockPosition();
+				BlockPos near = feet.offset(0, 0, -2), far = feet.offset(12, 0, 0);
+				for (BlockPos b : new BlockPos[] {near, far}) {
+					p.level().setBlockAndUpdate(b, Blocks.CHEST.defaultBlockState());
+					p.level().setBlockAndUpdate(b.above(), Blocks.AIR.defaultBlockState());
+				}
+				return new BlockPos[] {feet, near, far};
+			});
+			BlockPos home = spots[0], nearChest = spots[1], farChest = spots[2];
+			// the unmarked chest from step 7 gets a useful book that must be left alone
+			server.runCommand("item replace block " + chest.getX() + " " + chest.getY() + " " + chest.getZ()
+				+ " container.20 with enchanted_book[stored_enchantments={\"minecraft:fire_aspect\":2}]");
+			server.runCommand("item replace block " + nearChest.getX() + " " + nearChest.getY() + " " + nearChest.getZ()
+				+ " container.0 with enchanted_book[stored_enchantments={\"minecraft:looting\":3}]");
+			server.runCommand("item replace block " + farChest.getX() + " " + farChest.getY() + " " + farChest.getZ()
+				+ " container.0 with enchanted_book[stored_enchantments={\"minecraft:mending\":1}]");
+			server.runCommand("item replace block " + farChest.getX() + " " + farChest.getY() + " " + farChest.getZ()
+				+ " container.1 with enchanted_book[stored_enchantments={\"minecraft:unbreaking\":3}]");
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> {
+				MarkedChests.toggle(mc, nearChest);
+				MarkedChests.toggle(mc, farChest);
+				PlanState.stopFollowing();
+				PlanState.invTarget = null;
+				PlanState.invPicked = null;
+				PlanState.chestBooks.clear();
+				// stand-in for Baritone: "walking" moves the player onto the target block
+				Automation.walker = new Walker() {
+					public boolean available() { return true; }
+					public void goTo(BlockPos target) {
+						var s = mc.getSingleplayerServer();
+						s.execute(() -> s.getCommands().performPrefixedCommand(s.createCommandSourceStack(),
+							"tp @a " + target.getX() + ".5 " + (target.getY() + 1) + " " + target.getZ() + ".5"));
+					}
+					public void stop() {}
+				};
+				mc.player.setYRot(-90); // face the far chest (east)
+				mc.player.setXRot(20);
+			});
+			ctx.waitTicks(10);
+			shot(ctx, "anvil-order-11-marked-chests");
+			int marks = ctx.computeOnClient(mc -> Automation.storageTargets(mc).size());
+			if (marks != 2) throw new AssertionError("Expected 2 marked chests as targets, got " + marks);
+
+			ctx.setScreen(PlannerScreen::new);
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> ((PlannerScreen) mc.gui.screen()).scanChests());
+			ctx.waitFor(mc -> !Automation.running() && mc.gui.screen() instanceof PlannerScreen, 1200);
+			boolean onlyMarked = ctx.computeOnClient(mc -> PlanState.chestBooks.size() == 3
+				&& PlanState.chestBooks.values().stream().noneMatch(b -> b.pos().equals(chest)));
+			if (!onlyMarked) throw new AssertionError("Scan should see exactly the 3 books in marked chests, saw "
+				+ ctx.computeOnClient(mc -> PlanState.chestBooks.size()));
+			ctx.waitTicks(40);
+			shot(ctx, "anvil-order-12-planner-marked");
+			boolean started2 = ctx.computeOnClient(mc -> ((PlannerScreen) mc.gui.screen()).startAutomation());
+			if (!started2) throw new AssertionError("Do it for me would not start: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
+			ctx.waitFor(mc -> !Automation.running(), 3600);
+			boolean finished2 = ctx.computeOnClient(mc -> PlanState.finished());
+			if (!finished2) throw new AssertionError("Automation with marked chests stopped early: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
+			ctx.waitTicks(5);
+			shot(ctx, "anvil-order-13-marked-done");
+			boolean gotSword2 = ctx.computeOnClient(mc -> {
+				Plan p = PlanState.following;
+				for (ItemStack st : mc.player.getInventory().getNonEquipmentItems()) if (p.matches(st, p.finalResult())) return true;
+				return false;
+			});
+			if (!gotSword2) throw new AssertionError("Finished sword (marked chests) not in the inventory");
+			boolean fireAspectStayed = server.computeOnServer(s -> {
+				var be = (net.minecraft.world.level.block.entity.ChestBlockEntity) s.overworld().getBlockEntity(chest);
+				return !be.getItem(20).isEmpty();
+			});
+			if (!fireAspectStayed) throw new AssertionError("Automation took a book from an unmarked chest");
+			ctx.runOnClient(mc -> {
+				Automation.walker = new BaritoneWalker();
+				MarkedChests.clear(mc);
+			});
 		}
 	}
 

@@ -32,7 +32,12 @@ public final class Automation {
 
 	/** Keys for chest books in the planner's book lists, so they never clash with inventory slots. */
 	public static final int CHEST_KEY_BASE = 1000;
-	private static final int OPEN_TIMEOUT = 40, SETTLE = 3;
+	private static final int OPEN_TIMEOUT = 40, SETTLE = 3, WALK_TIMEOUT = 1200;
+	/** How far automation walks for marked chests and the anvil, when it can walk. */
+	public static final int WALK_RANGE = 32;
+
+	/** Walks to blocks out of reach. Public so the game test can swap in its own. */
+	public static Walker walker = new BaritoneWalker();
 
 	private static Stage stage = Stage.IDLE;
 	private static Component status;
@@ -41,7 +46,11 @@ public final class Automation {
 	// Opening a block's container
 	private static BlockPos current;
 	private static int prevContainerId, waited, settled;
-	private static boolean seenOpen;
+	private static boolean seenOpen, walking;
+	private static int walked;
+	private static BlockPos anvilPos;
+	private static long anvilCheckedAt = Long.MIN_VALUE;
+	private static BlockPos anvilCached;
 
 	// Scan
 	private static final Deque<BlockPos> queue = new ArrayDeque<>();
@@ -83,7 +92,7 @@ public final class Automation {
 		if (!enabled() || running() || mc.player == null) return;
 		mc.gui.setScreen(null);
 		queue.clear();
-		queue.addAll(Reach.containers(mc));
+		queue.addAll(storageTargets(mc));
 		found.clear();
 		afterScan = after;
 		current = null;
@@ -91,6 +100,39 @@ public final class Automation {
 		stage = Stage.SCAN;
 		status = Component.translatable("anvilorder.auto.scanning");
 		if (queue.isEmpty()) finishScan(mc);
+	}
+
+	/** Whether automation may walk (Baritone installed and allowed in the settings). */
+	public static boolean canWalk() {
+		return AnvilOrderConfig.get().useBaritone && walker.available();
+	}
+
+	/**
+	 * Where to look for books: the chests marked in this world (those in reach, or within walking range
+	 * when walking is possible), or, when nothing is marked, every chest, barrel and shulker box in reach.
+	 */
+	public static List<BlockPos> storageTargets(Minecraft mc) {
+		if (!MarkedChests.any(mc)) return Reach.containers(mc);
+		List<BlockPos> out = new ArrayList<>();
+		for (BlockPos pos : MarkedChests.all(mc)) {
+			if (!Reach.isStorage(mc.level.getBlockState(pos))) continue; // broken or not loaded
+			boolean near = Reach.inReach(mc, pos)
+				|| (canWalk() && pos.distToCenterSqr(mc.player.position()) <= (double) WALK_RANGE * WALK_RANGE);
+			if (near) out.add(pos);
+		}
+		out.sort(java.util.Comparator.comparingDouble(p -> p.distToCenterSqr(mc.player.position())));
+		return out;
+	}
+
+	/** The anvil automation would use: in reach, or the nearest within walking range. Checked once a second. */
+	public static BlockPos findAnvil(Minecraft mc) {
+		long now = mc.level.getGameTime();
+		if (now < anvilCheckedAt || now >= anvilCheckedAt + 20) {
+			anvilCheckedAt = now;
+			anvilCached = Reach.anvil(mc);
+			if (anvilCached == null && canWalk()) anvilCached = Reach.anvilWithin(mc, WALK_RANGE);
+		}
+		return anvilCached;
 	}
 
 	/**
@@ -108,7 +150,7 @@ public final class Automation {
 			return Component.translatable("anvilorder.auto.need_levels", levels, player.experienceLevel);
 		}
 		if (fromChests > freeSlots(player)) return Component.translatable("anvilorder.auto.need_space", fromChests);
-		if (!atAnvil && Reach.anvil(mc) == null) return Component.translatable("anvilorder.auto.no_anvil");
+		if (!atAnvil && findAnvil(mc) == null) return Component.translatable("anvilorder.auto.no_anvil");
 		return null;
 	}
 
@@ -122,6 +164,8 @@ public final class Automation {
 			return;
 		}
 		mc.gui.setScreen(null);
+		anvilCheckedAt = Long.MIN_VALUE;
+		anvilPos = findAnvil(mc);
 		Automation.plan = plan;
 		toFetch.clear();
 		for (ChestBook b : books) toFetch.computeIfAbsent(b.pos(), p -> new ArrayList<>()).add(b);
@@ -146,6 +190,10 @@ public final class Automation {
 		Minecraft mc = Minecraft.getInstance();
 		boolean inStorage = stage == Stage.SCAN || stage == Stage.FETCH;
 		stage = Stage.IDLE;
+		if (walking) {
+			walker.stop();
+			walking = false;
+		}
 		current = null;
 		if (inStorage && mc.player != null && mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
 		say(why);
@@ -194,11 +242,31 @@ public final class Automation {
 		LocalPlayer player = mc.player;
 		if (current == null || !current.equals(pos)) {
 			current = pos;
-			prevContainerId = player.containerMenu.containerId;
 			waited = 0;
 			settled = 0;
 			seenOpen = false;
-			if (!Reach.open(mc, pos)) stop(Component.translatable("anvilorder.auto.sneaking"));
+			walked = 0;
+			walking = false;
+			if (!Reach.inReach(mc, pos)) {
+				if (!canWalk()) return Open.FAILED;
+				walking = true;
+				status = Component.translatable("anvilorder.auto.walking");
+				walker.goTo(pos);
+				return Open.WAITING;
+			}
+			return click(mc, pos);
+		}
+		if (walking) {
+			if (Reach.inReach(mc, pos)) {
+				walker.stop();
+				walking = false;
+				return click(mc, pos);
+			}
+			if (++walked > WALK_TIMEOUT) {
+				walker.stop();
+				walking = false;
+				return Open.FAILED;
+			}
 			return Open.WAITING;
 		}
 		AbstractContainerMenu menu = player.containerMenu;
@@ -212,6 +280,17 @@ public final class Automation {
 		}
 		seenOpen = true;
 		return settled++ < SETTLE ? Open.WAITING : Open.READY;
+	}
+
+	private static Open click(Minecraft mc, BlockPos pos) {
+		status = Component.translatable(switch (stage) {
+			case SCAN -> "anvilorder.auto.scanning";
+			case FETCH -> "anvilorder.auto.fetching";
+			default -> "anvilorder.auto.opening_anvil";
+		});
+		prevContainerId = mc.player.containerMenu.containerId;
+		if (!Reach.open(mc, pos)) stop(Component.translatable("anvilorder.auto.sneaking"));
+		return Open.WAITING;
 	}
 
 	private static void tickScan(Minecraft mc) {
@@ -300,7 +379,8 @@ public final class Automation {
 
 	private static void tickOpenAnvil(Minecraft mc) {
 		if (current == null) {
-			BlockPos anvil = Reach.anvil(mc);
+			BlockPos anvil = anvilPos != null && mc.level.getBlockState(anvilPos).getBlock() instanceof net.minecraft.world.level.block.AnvilBlock
+				? anvilPos : Reach.anvil(mc);
 			if (anvil == null) {
 				stop(Component.translatable("anvilorder.auto.no_anvil"));
 				return;

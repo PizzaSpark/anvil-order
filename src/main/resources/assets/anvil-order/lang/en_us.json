@@ -88,7 +88,7 @@
 	"anvilorder.settings.speed.normal": "Normal",
 	"anvilorder.settings.speed.fast": "Fast",
 	"anvilorder.settings.chests": "Use nearby chests",
-	"anvilorder.settings.chests.hint": "Take books from chests, barrels and shulker boxes in reach.",
+	"anvilorder.settings.chests.hint": "Take books from chests in reach. Press B on a chest to mark it; then only marked ones are used.",
 	"anvilorder.auto.prefix": "Anvil Order: ",
 	"anvilorder.auto.scan": "Check nearby chests",
 	"anvilorder.auto.start": "Do it for me",
@@ -112,5 +112,12 @@
 	"anvilorder.auto.no_result": "The anvil gives no result",
 	"anvilorder.auto.not_taken": "Couldn't take the result",
 	"anvilorder.auto.cost_differs": "Anvil wants %s levels, plan said %s: stopped",
-	"anvilorder.auto.rescan": "Check chests again"
+	"anvilorder.auto.rescan": "Check chests again",
+	"key.anvil-order.mark": "Mark book chest",
+	"anvilorder.mark.on": "Marked as a book chest (%s in this world)",
+	"anvilorder.mark.off": "Unmarked (%s book chests left)",
+	"anvilorder.mark.look": "Look at a chest, barrel or shulker box to mark it",
+	"anvilorder.auto.walking": "Walking there with Baritone...",
+	"anvilorder.settings.baritone": "Walk with Baritone",
+	"anvilorder.settings.baritone.hint": "Walk to marked chests and an anvil up to 32 blocks away."
 }

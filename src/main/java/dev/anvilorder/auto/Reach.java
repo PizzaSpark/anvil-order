@@ -26,25 +26,44 @@ public final class Reach {
 	public static List<BlockPos> containers(Minecraft mc) {
 		List<BlockPos> out = new ArrayList<>();
 		for (BlockPos pos : around(mc)) {
-			BlockState state = mc.level.getBlockState(pos);
-			boolean storage = switch (state.getBlock()) {
-				// both halves of a double chest open the same inventory: keep one
-				case ChestBlock c -> state.getValue(ChestBlock.TYPE) != ChestType.LEFT;
-				case BarrelBlock b -> true;
-				case ShulkerBoxBlock s -> true;
-				default -> false;
-			};
-			if (storage) out.add(pos.immutable());
+			if (isStorage(mc.level.getBlockState(pos))) out.add(pos.immutable());
 		}
 		out.sort(Comparator.comparingDouble(p -> p.distToCenterSqr(mc.player.getEyePosition())));
 		return out;
 	}
 
+	/** A chest (one half per double chest), barrel or shulker box. */
+	public static boolean isStorage(BlockState state) {
+		return switch (state.getBlock()) {
+			// both halves of a double chest open the same inventory: keep one
+			case ChestBlock c -> state.getValue(ChestBlock.TYPE) != ChestType.LEFT;
+			case BarrelBlock b -> true;
+			case ShulkerBoxBlock s -> true;
+			default -> false;
+		};
+	}
+
+	public static boolean inReach(Minecraft mc, BlockPos pos) {
+		return mc.player.isWithinBlockInteractionRange(pos, 0);
+	}
+
 	/** The nearest anvil in reach, or null. */
 	public static BlockPos anvil(Minecraft mc) {
+		return anvil(mc, around(mc));
+	}
+
+	/** The nearest anvil within {@code range} blocks (for walking to it), or null. */
+	public static BlockPos anvilWithin(Minecraft mc, int range) {
+		BlockPos feet = mc.player.blockPosition();
+		List<BlockPos> box = new ArrayList<>();
+		for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-range, -8, -range), feet.offset(range, 8, range))) box.add(pos.immutable());
+		return anvil(mc, box);
+	}
+
+	private static BlockPos anvil(Minecraft mc, List<BlockPos> candidates) {
 		BlockPos best = null;
 		double bestDist = Double.MAX_VALUE;
-		for (BlockPos pos : around(mc)) {
+		for (BlockPos pos : candidates) {
 			if (!(mc.level.getBlockState(pos).getBlock() instanceof AnvilBlock)) continue;
 			double d = pos.distToCenterSqr(mc.player.getEyePosition());
 			if (d < bestDist) {

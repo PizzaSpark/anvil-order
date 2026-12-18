@@ -32,7 +32,7 @@ public class SettingsScreen extends Screen {
 	}
 
 	private List<Option> options() {
-		return List.of(
+		List<Option> list = new java.util.ArrayList<>(List.of(
 			toggle("overlay", () -> config.showOverlay, () -> config.showOverlay = !config.showOverlay),
 			cycle("side", () -> Component.translatable("anvilorder.settings.side." + config.overlaySide.name().toLowerCase()), () -> {
 				AnvilOrderConfig.Side[] all = AnvilOrderConfig.Side.values();
@@ -51,7 +51,12 @@ public class SettingsScreen extends Screen {
 				AnvilOrderConfig.Speed[] all = AnvilOrderConfig.Speed.values();
 				config.speed = all[(config.speed.ordinal() + 1) % all.length];
 			}),
-			toggle("chests", () -> config.useChests, () -> config.useChests = !config.useChests));
+			toggle("chests", () -> config.useChests, () -> config.useChests = !config.useChests)));
+		// only offered when Baritone is installed
+		if (dev.anvilorder.auto.Automation.walker.available()) {
+			list.add(toggle("baritone", () -> config.useBaritone, () -> config.useBaritone = !config.useBaritone));
+		}
+		return list;
 	}
 
 	private static Option toggle(String key, Supplier<Boolean> on, Runnable change) {

@@ -14,13 +14,13 @@ This is the "Versions" page: one upload per release.
 
 | Field | Value |
 | --- | --- |
-| File | `exports/anvil-order/anvil-order-0.1.0+mc26.4.1.jar` in the workspace root. Make it with `.\build.ps1 export` |
-| Version number | `0.1.0` (must match `mod_version` in `gradle.properties`) |
-| Version title | `Anvil Order 0.1.0` |
+| File | `exports/anvil-order/anvil-order-0.2.0+mc26.4.1.jar` in the workspace root. Make it with `.\build.ps1 export` |
+| Version number | `0.2.0` (must match `mod_version` in `gradle.properties`) |
+| Version title | `Anvil Order 0.2.0` |
 | Release channel | Release |
 | Loaders | Fabric |
 | Game versions | 26.4.1 |
-| Changelog | paste [`versions/1.0.0.md`](versions/1.0.0.md) |
+| Changelog | paste [`versions/1.1.0.md`](versions/1.1.0.md) |
 | Dependencies | **Fabric API**: required. **Mod Menu**: optional |
 
 For later releases: bump `mod_version`, build, add `versions/<version>.md`, upload.
