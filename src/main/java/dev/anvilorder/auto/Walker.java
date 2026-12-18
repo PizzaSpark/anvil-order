@@ -10,4 +10,9 @@ public interface Walker {
 	void goTo(BlockPos target);
 
 	void stop();
+
+	/** True while it's still trying to get there; false once it arrived or gave up. */
+	default boolean busy() {
+		return true;
+	}
 }

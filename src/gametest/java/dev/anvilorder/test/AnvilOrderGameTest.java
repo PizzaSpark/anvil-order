@@ -267,16 +267,10 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				PlanState.invTarget = null;
 				PlanState.invPicked = null;
 				PlanState.chestBooks.clear();
-				// stand-in for Baritone: "walking" moves the player onto the target block
-				Automation.walker = new Walker() {
-					public boolean available() { return true; }
-					public void goTo(BlockPos target) {
-						var s = mc.getSingleplayerServer();
-						s.execute(() -> s.getCommands().performPrefixedCommand(s.createCommandSourceStack(),
-							"tp @a " + target.getX() + ".5 " + (target.getY() + 1) + " " + target.getZ() + ".5"));
-					}
-					public void stop() {}
-				};
+				// Baritone's own code path, against a stand-in of its API (no Baritone build for this version yet)
+				Automation.walker = new BaritoneWalker();
+				FakeBaritone.goals.clear();
+				FakeBaritone.stuck = false;
 				mc.player.setYRot(-90); // face the far chest (east)
 				mc.player.setXRot(20);
 			});
@@ -295,6 +289,15 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				+ ctx.computeOnClient(mc -> PlanState.chestBooks.size()));
 			ctx.waitTicks(40);
 			shot(ctx, "anvil-order-12-planner-marked");
+			// A full inventory: it won't start, and says how many slots the chest books need
+			server.runCommand("give @a dirt 2304");
+			ctx.waitTicks(5);
+			boolean refusedFull = ctx.computeOnClient(mc -> !((PlannerScreen) mc.gui.screen()).startAutomation());
+			shot(ctx, "anvil-order-12b-inventory-full");
+			server.runCommand("clear @a dirt");
+			server.runCommand("kill @e[type=item]");
+			ctx.waitTicks(5);
+			if (!refusedFull) throw new AssertionError("Automation started with a full inventory");
 			boolean started2 = ctx.computeOnClient(mc -> ((PlannerScreen) mc.gui.screen()).startAutomation());
 			if (!started2) throw new AssertionError("Do it for me would not start: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
 			ctx.waitFor(mc -> !Automation.running(), 3600);
@@ -313,6 +316,8 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				return !be.getItem(20).isEmpty();
 			});
 			if (!fireAspectStayed) throw new AssertionError("Automation took a book from an unmarked chest");
+			boolean walkedWithBaritone = ctx.computeOnClient(mc -> FakeBaritone.goals.contains(farChest));
+			if (!walkedWithBaritone) throw new AssertionError("Baritone wasn't asked to walk to the far chest: " + ctx.computeOnClient(mc -> FakeBaritone.goals.toString()));
 			// 9. One automation at a time across our mods: a lock held by another mod blocks the start
 			boolean released = ctx.computeOnClient(mc -> net.fabricmc.loader.api.FabricLoader.getInstance().getObjectShare().get(AutomationLock.KEY) == null);
 			if (!released) throw new AssertionError("Automation lock still held after finishing");
@@ -325,8 +330,19 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				&& Automation.status() != null && Automation.status().getString().contains("already doing something"));
 			if (!blocked) throw new AssertionError("Another mod's lock should block automation, status: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
 			ctx.runOnClient(mc -> net.fabricmc.loader.api.FabricLoader.getInstance().getObjectShare().remove(AutomationLock.KEY));
+			// Baritone finds no path to the far chest: it gives up within a few seconds and says why
+			server.runCommand("tp @a " + home.getX() + ".5 " + home.getY() + " " + home.getZ() + ".5");
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> FakeBaritone.stuck = true);
+			ctx.setScreen(PlannerScreen::new);
+			ctx.waitTicks(5);
+			ctx.runOnClient(mc -> ((PlannerScreen) mc.gui.screen()).scanChests());
+			ctx.waitFor(mc -> !Automation.running(), 20 * 15);
+			String gaveUp = ctx.computeOnClient(mc -> String.valueOf(Automation.status() == null ? null : Automation.status().getString()));
+			shot(ctx, "anvil-order-14-baritone-no-path");
+			if (!gaveUp.contains("Couldn't walk")) throw new AssertionError("Expected the can't-reach message, got " + gaveUp);
 			ctx.runOnClient(mc -> {
-				Automation.walker = new BaritoneWalker();
+				FakeBaritone.stuck = false;
 				MarkedChests.clear(mc);
 			});
 		}

@@ -32,7 +32,9 @@ public final class Automation {
 
 	/** Keys for chest books in the planner's book lists, so they never clash with inventory slots. */
 	public static final int CHEST_KEY_BASE = 1000;
-	private static final int OPEN_TIMEOUT = 40, SETTLE = 3, WALK_TIMEOUT = 1200;
+	private static final int OPEN_TIMEOUT = 40, SETTLE = 3, WALK_TIMEOUT = 1200, IDLE_TIMEOUT = 40;
+	/** Ticks the walker has been idle without getting within reach. */
+	private static int idle;
 	/** How far automation walks for marked chests and the anvil, when it can walk. */
 	public static final int WALK_RANGE = 32;
 
@@ -263,6 +265,7 @@ public final class Automation {
 			settled = 0;
 			seenOpen = false;
 			walked = 0;
+			idle = 0;
 			walking = false;
 			if (!Reach.inReach(mc, pos)) {
 				if (!canWalk()) return Open.FAILED;
@@ -279,10 +282,13 @@ public final class Automation {
 				walking = false;
 				return click(mc, pos);
 			}
-			if (++walked > WALK_TIMEOUT) {
+			idle = walker.busy() ? 0 : idle + 1;
+			if (++walked > WALK_TIMEOUT || idle > IDLE_TIMEOUT) {
+				// Baritone gave up (no path) or is taking far too long.
 				walker.stop();
 				walking = false;
-				return Open.FAILED;
+				stop(Component.translatable("anvilorder.auto.cant_reach"));
+				return Open.WAITING;
 			}
 			return Open.WAITING;
 		}

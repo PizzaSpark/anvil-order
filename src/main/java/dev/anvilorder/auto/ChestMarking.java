@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.gizmos.TextGizmo;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -50,7 +52,9 @@ public final class ChestMarking {
 					box = box.minmax(new AABB(ChestBlock.getConnectedBlockPos(pos, state)));
 				}
 				Gizmos.cuboid(box.inflate(0.002), GizmoStyle.stroke(OUTLINE, 2.5f));
-				Gizmos.billboardTextOverBlock(TAG.getString(), pos, 0, OUTLINE, 1.0f);
+				// Default text size just above the box (billboardTextOverBlock at scale 1 is huge up close).
+				Gizmos.billboardText(TAG.getString(), new Vec3((box.minX + box.maxX) / 2, box.maxY + 0.3, (box.minZ + box.maxZ) / 2),
+					TextGizmo.Style.forColorAndCentered(OUTLINE));
 			}
 		}
 	}

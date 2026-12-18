@@ -107,6 +107,7 @@
 	"anvilorder.auto.no_anvil": "No anvil within reach",
 	"anvilorder.auto.sneaking": "Stop sneaking first",
 	"anvilorder.auto.chest_closed": "A chest wouldn't open",
+	"anvilorder.auto.cant_reach": "Couldn't walk to a chest. Stand closer, or check the way is clear",
 	"anvilorder.auto.book_gone": "A book left its chest; scan again",
 	"anvilorder.auto.missing": "Can't find %s",
 	"anvilorder.auto.no_result": "The anvil gives no result",

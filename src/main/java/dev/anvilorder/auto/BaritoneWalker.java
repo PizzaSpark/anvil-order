@@ -49,6 +49,16 @@ public final class BaritoneWalker implements Walker {
 	}
 
 	@Override
+	public boolean busy() {
+		try {
+			Object process = Class.forName("baritone.api.IBaritone").getMethod("getCustomGoalProcess").invoke(baritone());
+			return (Boolean) Class.forName("baritone.api.process.IBaritoneProcess").getMethod("isActive").invoke(process);
+		} catch (Throwable e) {
+			return false;
+		}
+	}
+
+	@Override
 	public void stop() {
 		try {
 			Object pathing = Class.forName("baritone.api.IBaritone").getMethod("getPathingBehavior").invoke(baritone());
