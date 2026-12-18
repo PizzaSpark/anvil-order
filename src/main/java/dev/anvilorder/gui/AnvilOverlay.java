@@ -1,6 +1,7 @@
 package dev.anvilorder.gui;
 
 import dev.anvilorder.AnvilOrderClient;
+import dev.anvilorder.auto.Automation;
 import dev.anvilorder.config.AnvilOrderConfig;
 import dev.anvilorder.mixin.ContainerScreenAccessor;
 import dev.anvilorder.plan.Catalog;
@@ -219,7 +220,8 @@ public final class AnvilOverlay {
 		boolean done = PlanState.finished();
 		Plan.Step step = PlanState.currentStep();
 		int stepRow = 18;
-		int cardH = done ? 44 : 78;
+		boolean auto = Automation.enabled();
+		int cardH = done ? 44 : auto ? 94 : 78;
 		int listTop = 22 + cardH + 8;
 		int fitRows = Math.max(1, (maxH - listTop - 18) / stepRow);
 		int rows = Math.min(n, fitRows);
@@ -261,16 +263,27 @@ public final class AnvilOverlay {
 			slotLine(g, font, plan, x + 10, cy + 26, w - 20, "anvilorder.overlay.left", step.target(), menu.getSlot(0).getItem(), Ui.ACCENT);
 			slotLine(g, font, plan, x + 10, cy + 37, w - 20, "anvilorder.overlay.right", step.sacrifice(), menu.getSlot(1).getItem(), Ui.MAGIC);
 
-			Component status = PlanState.ready ? Component.translatable("anvilorder.overlay.take")
+			boolean working = Automation.running() && Automation.status() != null;
+			Component status = working ? Automation.status()
+				: PlanState.ready ? Component.translatable("anvilorder.overlay.take")
 				: !affordable ? Component.translatable("anvilorder.overlay.need_levels", step.levels())
 				: Component.translatable("anvilorder.overlay.place");
-			g.text(font, Ui.fit(font, status.getString(), w - 20), x + 10, cy + 50, PlanState.ready ? Ui.GOOD : affordable ? Ui.MUTED : Ui.BAD, false);
+			g.text(font, Ui.fit(font, status.getString(), w - 20), x + 10, cy + 50,
+				working ? Ui.ACCENT : PlanState.ready ? Ui.GOOD : affordable ? Ui.MUTED : Ui.BAD, false);
 
 			int bw = (w - 24) / 2;
 			Ui.button(g, font, HITS, x + 10, cy + 61, bw, 13, Component.translatable("anvilorder.overlay.back"), false, PlanState.step > 0,
 				() -> { PlanState.step--; PlanState.ready = false; });
 			Ui.button(g, font, HITS, x + 14 + bw, cy + 61, bw, 13, Component.translatable("anvilorder.overlay.skip"), false, true,
 				() -> { PlanState.step++; PlanState.ready = false; });
+			if (auto) {
+				boolean running = Automation.running();
+				Component label = Component.translatable(running ? "anvilorder.auto.stop" : "anvilorder.auto.start");
+				Ui.button(g, font, HITS, x + 10, cy + 77, w - 20, 13, label, !running, true, () -> {
+					if (running) Automation.stop(Component.translatable("anvilorder.auto.stopped"));
+					else Automation.runAtAnvil();
+				});
+			}
 		}
 
 		// all steps

@@ -19,6 +19,17 @@ Open an anvil and a guide panel appears beside it:
 - Take the result and it moves on to the next step by itself.
 - No plan yet? One click plans from what's in the left slot and the books you carry.
 
+## Let it do the work (optional)
+
+Turn on **Automation** in the settings and Anvil Order can do the clicking for you:
+
+- **Check nearby chests:** looks in the chests, barrels and shulker boxes within reach and adds their books to the planner.
+- **Do it for me:** checks first that you have enough levels, free inventory space and an anvil in reach. Then it takes the books it needs from the chests, opens the anvil and does every step, checking each price against the plan.
+- Stops safely when something's off (a price that doesn't match, not enough levels, a full inventory). Press **O** or click **Stop** to stop it yourself.
+- It never walks anywhere: everything has to be within arm's reach.
+
+Automation is **off by default**. Some servers don't allow mods that click for you, so check the rules before turning it on there.
+
 ## Good to know
 
 - Client-side only. Works on any server, including vanilla ones.

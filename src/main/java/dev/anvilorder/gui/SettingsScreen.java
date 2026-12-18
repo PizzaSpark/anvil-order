@@ -21,6 +21,8 @@ public class SettingsScreen extends Screen {
 	private final @Nullable Screen parent;
 	private final Ui.Hits hits = new Ui.Hits();
 	private final AnvilOrderConfig config = AnvilOrderConfig.get();
+	private int scroll, maxScroll;
+	private int listX, listY, listW, listH;
 
 	private record Option(String key, Supplier<Component> value, boolean isToggle, Supplier<Boolean> on, Runnable change) {}
 
@@ -43,7 +45,13 @@ public class SettingsScreen extends Screen {
 				config.defaultObjective = config.defaultObjective == Solver.Objective.LEVELS ? Solver.Objective.XP : Solver.Objective.LEVELS;
 				PlanState.objective = config.defaultObjective;
 			}),
-			toggle("sounds", () -> config.sounds, () -> config.sounds = !config.sounds));
+			toggle("sounds", () -> config.sounds, () -> config.sounds = !config.sounds),
+			toggle("automation", () -> config.automation, () -> config.automation = !config.automation),
+			cycle("speed", () -> Component.translatable("anvilorder.settings.speed." + config.speed.name().toLowerCase()), () -> {
+				AnvilOrderConfig.Speed[] all = AnvilOrderConfig.Speed.values();
+				config.speed = all[(config.speed.ordinal() + 1) % all.length];
+			}),
+			toggle("chests", () -> config.useChests, () -> config.useChests = !config.useChests));
 	}
 
 	private static Option toggle(String key, Supplier<Boolean> on, Runnable change) {
@@ -76,11 +84,28 @@ public class SettingsScreen extends Screen {
 		g.text(font, title, tx + font.width(Component.translatable("anvilorder.title")) + 8, y0 + 7, Ui.MUTED, false);
 		g.fill(x0 + 1, y0 + 23, x0 + w - 1, y0 + 24, Ui.BORDER);
 
-		int y = y0 + 28;
+		// options, scrolling when the window is too short for all of them
+		listX = x0 + 8;
+		listY = y0 + 28;
+		listW = w - 16;
+		listH = h - 28 - 16 - 30;
+		maxScroll = Math.max(0, options.size() * ROW - listH);
+		scroll = Math.clamp(scroll, 0, maxScroll);
+		g.enableScissor(listX, listY, listX + listW, listY + listH);
+		hits.clip(listX, listY, listX + listW, listY + listH);
+		int y = listY - scroll;
 		for (Option o : options) {
-			drawOption(g, o, x0 + 8, y, w - 16);
+			drawOption(g, o, listX, y, listW);
 			y += ROW;
 		}
+		g.disableScissor();
+		hits.unclip();
+		if (maxScroll > 0) {
+			int barH = Math.max(12, listH * listH / (options.size() * ROW));
+			int barY = listY + (listH - barH) * scroll / maxScroll;
+			g.fill(x0 + w - 5, barY, x0 + w - 3, barY + barH, Ui.BORDER_HI);
+		}
+		y = listY + listH;
 
 		// key hint
 		Component key = Component.translatable("anvilorder.settings.key", AnvilOrderClient.OPEN.getTranslatedKeyMessage());
@@ -134,6 +159,15 @@ public class SettingsScreen extends Screen {
 			return true;
 		}
 		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+		if (maxScroll > 0 && Ui.inside(mx, my, listX, listY, listW, listH)) {
+			scroll = Math.clamp(scroll - (int) Math.round(scrollY * ROW), 0, maxScroll);
+			return true;
+		}
+		return super.mouseScrolled(mx, my, scrollX, scrollY);
 	}
 
 	@Override

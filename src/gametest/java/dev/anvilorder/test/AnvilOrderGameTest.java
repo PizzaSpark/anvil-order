@@ -1,6 +1,9 @@
 package dev.anvilorder.test;
 
 import dev.anvilorder.gui.AnvilOverlay;
+import dev.anvilorder.auto.Automation;
+import dev.anvilorder.config.AnvilOrderConfig;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import com.terraformersmc.modmenu.ModMenu;
 import com.terraformersmc.modmenu.api.ModMenuApi;
 import dev.anvilorder.gui.PlannerScreen;
@@ -155,6 +158,73 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				if (now != n + 1) throw new AssertionError("Overlay did not advance after step " + (n + 1) + " (at " + now + ")");
 			}
 			shot(ctx, "anvil-order-6-anvil-done");
+			ctx.runOnClient(mc -> mc.player.closeContainer());
+			ctx.waitTicks(5);
+
+			// 7. Automation: books in a chest nearby, the mod fetches them and does the whole anvil job
+			ctx.runOnClient(mc -> {
+				AnvilOrderConfig.get().automation = true;
+				AnvilOrderConfig.get().speed = AnvilOrderConfig.Speed.FAST;
+				PlanState.stopFollowing();
+				PlanState.inventoryMode = true;
+				PlanState.invTarget = null;
+				PlanState.invPicked = null;
+			});
+			server.runCommand("clear @a");
+			server.runCommand("xp set @a 0 points");
+			server.runCommand("xp set @a 60 levels");
+			server.runCommand("give @a diamond_sword");
+			server.runCommand("give @a enchanted_book[stored_enchantments={\"minecraft:sharpness\":5}]");
+			server.runCommand("give @a enchanted_book[stored_enchantments={\"minecraft:unbreaking\":3}]");
+			BlockPos chest = server.computeOnServer(s -> {
+				ServerPlayer p = s.getPlayerList().getPlayers().getFirst();
+				BlockPos feet = p.blockPosition();
+				p.level().setBlockAndUpdate(feet.offset(1, 0, 0), Blocks.ANVIL.defaultBlockState());
+				p.level().setBlockAndUpdate(feet.offset(1, 1, 0), Blocks.AIR.defaultBlockState());
+				p.level().setBlockAndUpdate(feet.offset(-2, 0, 0), Blocks.CHEST.defaultBlockState());
+				p.level().setBlockAndUpdate(feet.offset(-2, 1, 0), Blocks.AIR.defaultBlockState());
+				return feet.offset(-2, 0, 0);
+			});
+			String[] chestBooks = {"mending\":1", "looting\":3", "fire_aspect\":2", "bane_of_arthropods\":1", "protection\":4"};
+			for (int i = 0; i < chestBooks.length; i++) {
+				server.runCommand("item replace block " + chest.getX() + " " + chest.getY() + " " + chest.getZ() + " container." + (i * 3)
+					+ " with enchanted_book[stored_enchantments={\"minecraft:" + chestBooks[i] + "}]");
+			}
+			ctx.waitTicks(10);
+			ctx.setScreen(PlannerScreen::new);
+			ctx.waitTicks(10);
+			ctx.runOnClient(mc -> ((PlannerScreen) mc.gui.screen()).scanChests());
+			ctx.waitFor(mc -> !Automation.running() && mc.gui.screen() instanceof PlannerScreen, 600);
+			int seen = ctx.computeOnClient(mc -> PlanState.chestBooks.size());
+			if (seen != chestBooks.length) throw new AssertionError("Scan saw " + seen + " chest books, expected " + chestBooks.length);
+			ctx.waitTicks(40);
+			shot(ctx, "anvil-order-7-planner-with-chests");
+
+			boolean started = ctx.computeOnClient(mc -> ((PlannerScreen) mc.gui.screen()).startAutomation());
+			if (!started) throw new AssertionError("Do it for me would not start: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
+			ctx.waitFor(mc -> mc.gui.screen() instanceof ContainerScreen, 200);
+			ctx.waitTicks(3);
+			shot(ctx, "anvil-order-8-auto-chest");
+			ctx.waitFor(mc -> mc.gui.screen() instanceof AnvilScreen && PlanState.following != null && PlanState.step >= 2, 1200);
+			shot(ctx, "anvil-order-9-auto-anvil");
+			ctx.waitFor(mc -> !Automation.running(), 2400);
+			boolean finished = ctx.computeOnClient(mc -> PlanState.finished());
+			if (!finished) throw new AssertionError("Automation stopped early: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
+			ctx.waitTicks(5);
+			shot(ctx, "anvil-order-10-auto-done");
+			boolean gotSword = ctx.computeOnClient(mc -> {
+				Plan p = PlanState.following;
+				for (ItemStack st : mc.player.getInventory().getNonEquipmentItems()) if (p.matches(st, p.finalResult())) return true;
+				return false;
+			});
+			if (!gotSword) throw new AssertionError("Finished sword not in the inventory");
+			int left = server.computeOnServer(s -> {
+				var be = (net.minecraft.world.level.block.entity.ChestBlockEntity) s.overworld().getBlockEntity(chest);
+				int n = 0;
+				for (int i = 0; i < be.getContainerSize(); i++) if (!be.getItem(i).isEmpty()) n++;
+				return n;
+			});
+			if (left != 2) throw new AssertionError("Chest should keep the 2 unusable books, has " + left);
 		}
 	}
 

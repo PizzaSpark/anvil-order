@@ -1,0 +1,455 @@
+package dev.anvilorder.auto;
+
+import dev.anvilorder.config.AnvilOrderConfig;
+import dev.anvilorder.plan.Plan;
+import dev.anvilorder.plan.PlanState;
+import dev.anvilorder.plan.Stacks;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Does the work for you, one click at a time: looks through chests in reach for books, fetches the
+ * ones the plan needs, opens the anvil and does every step. Off unless turned on in the settings.
+ * Everything goes through normal container clicks and block use, like a player would.
+ */
+public final class Automation {
+	public enum Stage { IDLE, SCAN, FETCH, OPEN_ANVIL, ANVIL }
+
+	/** Keys for chest books in the planner's book lists, so they never clash with inventory slots. */
+	public static final int CHEST_KEY_BASE = 1000;
+	private static final int OPEN_TIMEOUT = 40, SETTLE = 3;
+
+	private static Stage stage = Stage.IDLE;
+	private static Component status;
+	private static int cooldown;
+
+	// Opening a block's container
+	private static BlockPos current;
+	private static int prevContainerId, waited, settled;
+	private static boolean seenOpen;
+
+	// Scan
+	private static final Deque<BlockPos> queue = new ArrayDeque<>();
+	private static final Map<Integer, ChestBook> found = new LinkedHashMap<>();
+	private static Runnable afterScan;
+
+	// Fetch
+	private static final Map<BlockPos, List<ChestBook>> toFetch = new LinkedHashMap<>();
+	private static Plan plan;
+
+	// Anvil
+	private static boolean taking;
+	private static int takenStep, readyTicks;
+
+	private Automation() {}
+
+	public static boolean enabled() {
+		return AnvilOrderConfig.get().automation;
+	}
+
+	public static boolean running() {
+		return stage != Stage.IDLE;
+	}
+
+	public static Stage stage() {
+		return stage;
+	}
+
+	/** The last thing automation did or why it stopped; null when there's nothing to say. */
+	public static Component status() {
+		return status;
+	}
+
+	// ---- starting and stopping ----------------------------------------------------------------
+
+	/** Looks inside every chest, barrel and shulker box in reach and remembers their enchanted books. */
+	public static void scan(Runnable after) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!enabled() || running() || mc.player == null) return;
+		mc.gui.setScreen(null);
+		queue.clear();
+		queue.addAll(Reach.containers(mc));
+		found.clear();
+		afterScan = after;
+		current = null;
+		cooldown = 0;
+		stage = Stage.SCAN;
+		status = Component.translatable("anvilorder.auto.scanning");
+		if (queue.isEmpty()) finishScan(mc);
+	}
+
+	/**
+	 * What stops this plan from running right now, or null if it can.
+	 * @param fromChests how many books still have to come out of chests
+	 * @param atAnvil    the anvil is already open
+	 */
+	public static Component problem(Plan plan, int fromStep, int fromChests, boolean atAnvil) {
+		Minecraft mc = Minecraft.getInstance();
+		LocalPlayer player = mc.player;
+		if (plan == null || !plan.possible()) return Component.translatable("anvilorder.too_expensive");
+		int levels = 0;
+		for (int i = fromStep; i < plan.steps.size(); i++) levels += plan.steps.get(i).levels();
+		if (!player.hasInfiniteMaterials() && player.experienceLevel < levels) {
+			return Component.translatable("anvilorder.auto.need_levels", levels, player.experienceLevel);
+		}
+		if (fromChests > freeSlots(player)) return Component.translatable("anvilorder.auto.need_space", fromChests);
+		if (!atAnvil && Reach.anvil(mc) == null) return Component.translatable("anvilorder.auto.no_anvil");
+		return null;
+	}
+
+	/** Fetches {@code books} from their chests, opens the nearest anvil and does the whole plan. */
+	public static void start(Plan plan, List<ChestBook> books) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!enabled() || running()) return;
+		Component problem = problem(plan, 0, books.size(), false);
+		if (problem != null) {
+			say(problem);
+			return;
+		}
+		mc.gui.setScreen(null);
+		Automation.plan = plan;
+		toFetch.clear();
+		for (ChestBook b : books) toFetch.computeIfAbsent(b.pos(), p -> new ArrayList<>()).add(b);
+		current = null;
+		cooldown = 0;
+		stage = toFetch.isEmpty() ? Stage.OPEN_ANVIL : Stage.FETCH;
+		status = Component.translatable(toFetch.isEmpty() ? "anvilorder.auto.opening_anvil" : "anvilorder.auto.fetching");
+	}
+
+	/** Does the rest of the plan being followed, at the anvil that's open now. */
+	public static void runAtAnvil() {
+		if (!enabled() || running() || PlanState.following == null) return;
+		Component problem = problem(PlanState.following, PlanState.step, 0, true);
+		if (problem != null) {
+			say(problem);
+			return;
+		}
+		beginAnvil();
+	}
+
+	public static void stop(Component why) {
+		Minecraft mc = Minecraft.getInstance();
+		boolean inStorage = stage == Stage.SCAN || stage == Stage.FETCH;
+		stage = Stage.IDLE;
+		current = null;
+		if (inStorage && mc.player != null && mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
+		say(why);
+	}
+
+	private static void say(Component message) {
+		status = message;
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null && message != null) {
+			player.sendOverlayMessage(Component.translatable("anvilorder.auto.prefix").append(message));
+		}
+	}
+
+	// ---- ticking --------------------------------------------------------------------------------
+
+	public static void tick(Minecraft mc) {
+		if (stage == Stage.IDLE) return;
+		if (mc.player == null || mc.level == null) {
+			stage = Stage.IDLE;
+			return;
+		}
+		if (cooldown > 0) {
+			cooldown--;
+			return;
+		}
+		switch (stage) {
+			case SCAN -> tickScan(mc);
+			case FETCH -> tickFetch(mc);
+			case OPEN_ANVIL -> tickOpenAnvil(mc);
+			case ANVIL -> tickAnvil(mc);
+			default -> {}
+		}
+	}
+
+	private static int delay() {
+		return AnvilOrderConfig.get().speed.ticks;
+	}
+
+	private enum Open { WAITING, READY, FAILED }
+
+	/**
+	 * Right-clicks {@code pos} on the first call; on later calls, says whether its container is open and its
+	 * contents have arrived (READY), or it never opened (FAILED: blocked, or not a container).
+	 */
+	private static Open openAndWait(Minecraft mc, BlockPos pos) {
+		LocalPlayer player = mc.player;
+		if (current == null || !current.equals(pos)) {
+			current = pos;
+			prevContainerId = player.containerMenu.containerId;
+			waited = 0;
+			settled = 0;
+			seenOpen = false;
+			if (!Reach.open(mc, pos)) stop(Component.translatable("anvilorder.auto.sneaking"));
+			return Open.WAITING;
+		}
+		AbstractContainerMenu menu = player.containerMenu;
+		boolean open = menu != player.inventoryMenu && menu.containerId != prevContainerId;
+		if (!open) {
+			if (seenOpen) {
+				stop(Component.translatable("anvilorder.auto.stopped")); // the player closed it
+				return Open.WAITING;
+			}
+			return ++waited > OPEN_TIMEOUT ? Open.FAILED : Open.WAITING;
+		}
+		seenOpen = true;
+		return settled++ < SETTLE ? Open.WAITING : Open.READY;
+	}
+
+	private static void tickScan(Minecraft mc) {
+		if (current == null) {
+			if (queue.isEmpty()) {
+				finishScan(mc);
+				return;
+			}
+			openAndWait(mc, queue.poll());
+			return;
+		}
+		Open state = openAndWait(mc, current);
+		if (state == Open.FAILED) { // blocked or not openable: skip it
+			current = null;
+			return;
+		}
+		if (state != Open.READY || stage != Stage.SCAN) return;
+		AbstractContainerMenu menu = mc.player.containerMenu;
+		for (Slot slot : menu.slots) {
+			if (slot.container instanceof Inventory) continue;
+			ItemStack stack = slot.getItem();
+			if (Stacks.isBook(stack)) found.put(CHEST_KEY_BASE + found.size(), new ChestBook(current, slot.index, stack.copy()));
+		}
+		mc.player.closeContainer();
+		current = null;
+		cooldown = delay();
+	}
+
+	private static void finishScan(Minecraft mc) {
+		stage = Stage.IDLE;
+		PlanState.chestBooks.clear();
+		PlanState.chestBooks.putAll(found);
+		PlanState.invPicked = null; // let the planner pick again with the new books
+		long chests = found.values().stream().map(ChestBook::pos).distinct().count();
+		say(Component.translatable("anvilorder.auto.scanned", found.size(), chests));
+		if (afterScan != null) afterScan.run();
+	}
+
+	private static void tickFetch(Minecraft mc) {
+		if (current == null) {
+			if (toFetch.isEmpty()) {
+				PlanState.chestBooks.clear(); // they've moved; scan again to see what's left
+				PlanState.invPicked = null;
+				stage = Stage.OPEN_ANVIL;
+				status = Component.translatable("anvilorder.auto.opening_anvil");
+				return;
+			}
+			openAndWait(mc, toFetch.keySet().iterator().next());
+			return;
+		}
+		Open state = openAndWait(mc, current);
+		if (state == Open.FAILED) {
+			stop(Component.translatable("anvilorder.auto.chest_closed"));
+			return;
+		}
+		if (state != Open.READY || stage != Stage.FETCH) return;
+		AbstractContainerMenu menu = mc.player.containerMenu;
+		List<ChestBook> books = toFetch.get(current);
+		if (!books.isEmpty()) {
+			ChestBook book = books.removeFirst();
+			int index = findInContainer(menu, book);
+			if (index < 0) {
+				stop(Component.translatable("anvilorder.auto.book_gone"));
+				return;
+			}
+			click(mc, menu, index, ContainerInput.QUICK_MOVE);
+			cooldown = delay();
+			return;
+		}
+		toFetch.remove(current);
+		mc.player.closeContainer();
+		current = null;
+		cooldown = delay();
+	}
+
+	private static int findInContainer(AbstractContainerMenu menu, ChestBook book) {
+		if (book.slot() < menu.slots.size()) {
+			Slot slot = menu.slots.get(book.slot());
+			if (!(slot.container instanceof Inventory) && ItemStack.isSameItemSameComponents(slot.getItem(), book.stack())) return slot.index;
+		}
+		for (Slot slot : menu.slots) {
+			if (!(slot.container instanceof Inventory) && ItemStack.isSameItemSameComponents(slot.getItem(), book.stack())) return slot.index;
+		}
+		return -1;
+	}
+
+	private static void tickOpenAnvil(Minecraft mc) {
+		if (current == null) {
+			BlockPos anvil = Reach.anvil(mc);
+			if (anvil == null) {
+				stop(Component.translatable("anvilorder.auto.no_anvil"));
+				return;
+			}
+			openAndWait(mc, anvil);
+			return;
+		}
+		Open state = openAndWait(mc, current);
+		if (state == Open.FAILED) {
+			stop(Component.translatable("anvilorder.auto.no_anvil"));
+			return;
+		}
+		if (state != Open.READY || stage != Stage.OPEN_ANVIL) return;
+		if (!(mc.player.containerMenu instanceof AnvilMenu)) {
+			stop(Component.translatable("anvilorder.auto.no_anvil"));
+			return;
+		}
+		current = null;
+		PlanState.follow(plan);
+		beginAnvil();
+	}
+
+	private static void beginAnvil() {
+		stage = Stage.ANVIL;
+		taking = false;
+		readyTicks = 0;
+		cooldown = delay();
+		status = Component.translatable("anvilorder.auto.working");
+	}
+
+	private static void tickAnvil(Minecraft mc) {
+		if (!(mc.gui.screen() instanceof AnvilScreen screen)) {
+			stop(Component.translatable("anvilorder.auto.stopped"));
+			return;
+		}
+		Plan plan = PlanState.following;
+		if (plan == null) {
+			stop(Component.translatable("anvilorder.auto.stopped"));
+			return;
+		}
+		if (PlanState.finished()) {
+			stage = Stage.IDLE;
+			say(Component.translatable("anvilorder.auto.done"));
+			return;
+		}
+		AnvilMenu menu = screen.getMenu();
+		LocalPlayer player = mc.player;
+		Plan.Step step = PlanState.currentStep();
+		ItemStack left = menu.getSlot(AnvilMenu.INPUT_SLOT).getItem();
+		ItemStack right = menu.getSlot(AnvilMenu.ADDITIONAL_SLOT).getItem();
+
+		if (taking) {
+			// Wait for the anvil to use up both inputs, then move on.
+			if (left.isEmpty() && right.isEmpty()) {
+				if (PlanState.step == takenStep) PlanState.step++;
+				PlanState.ready = false;
+				taking = false;
+				cooldown = delay();
+			} else if (++readyTicks > OPEN_TIMEOUT) {
+				stop(Component.translatable("anvilorder.auto.not_taken"));
+			}
+			return;
+		}
+
+		// Something on the cursor (from the player, or a click that didn't land): put it away.
+		if (!menu.getCarried().isEmpty()) {
+			int empty = emptyInventorySlot(menu);
+			if (empty < 0) {
+				stop(Component.translatable("anvilorder.auto.need_space", 1));
+				return;
+			}
+			click(mc, menu, empty, ContainerInput.PICKUP);
+			cooldown = delay();
+			return;
+		}
+		// Wrong stacks in the anvil go back to the inventory.
+		if (!left.isEmpty() && !plan.matches(left, step.target())) {
+			click(mc, menu, AnvilMenu.INPUT_SLOT, ContainerInput.QUICK_MOVE);
+			cooldown = delay();
+			return;
+		}
+		if (!right.isEmpty() && !plan.matches(right, step.sacrifice())) {
+			click(mc, menu, AnvilMenu.ADDITIONAL_SLOT, ContainerInput.QUICK_MOVE);
+			cooldown = delay();
+			return;
+		}
+		if (left.isEmpty() || right.isEmpty()) {
+			boolean doLeft = left.isEmpty();
+			Plan.Operand want = doLeft ? step.target() : step.sacrifice();
+			int from = findInInventory(menu, plan, want);
+			if (from < 0) {
+				stop(Component.translatable("anvilorder.auto.missing", want.display().getHoverName()));
+				return;
+			}
+			click(mc, menu, from, ContainerInput.PICKUP);
+			click(mc, menu, doLeft ? AnvilMenu.INPUT_SLOT : AnvilMenu.ADDITIONAL_SLOT, ContainerInput.PICKUP);
+			readyTicks = 0;
+			cooldown = delay();
+			return;
+		}
+
+		// Both in: let the server's result and price arrive, check them, then take the result.
+		ItemStack result = menu.getSlot(AnvilMenu.RESULT_SLOT).getItem();
+		if (result.isEmpty() || menu.getCost() <= 0) {
+			if (++readyTicks > OPEN_TIMEOUT) stop(Component.translatable("anvilorder.auto.no_result"));
+			return;
+		}
+		if (readyTicks++ < SETTLE) return;
+		int cost = menu.getCost();
+		if (cost != step.levels()) {
+			stop(Component.translatable("anvilorder.auto.cost_differs", cost, step.levels()));
+			return;
+		}
+		if (!player.hasInfiniteMaterials() && player.experienceLevel < cost) {
+			stop(Component.translatable("anvilorder.auto.need_levels", cost, player.experienceLevel));
+			return;
+		}
+		if (emptyInventorySlot(menu) < 0) {
+			stop(Component.translatable("anvilorder.auto.need_space", 1));
+			return;
+		}
+		takenStep = PlanState.step;
+		taking = true;
+		readyTicks = 0;
+		click(mc, menu, AnvilMenu.RESULT_SLOT, ContainerInput.QUICK_MOVE);
+		cooldown = delay();
+	}
+
+	private static int findInInventory(AbstractContainerMenu menu, Plan plan, Plan.Operand want) {
+		for (Slot slot : menu.slots) {
+			if (slot.container instanceof Inventory && plan.matches(slot.getItem(), want)) return slot.index;
+		}
+		return -1;
+	}
+
+	private static int emptyInventorySlot(AbstractContainerMenu menu) {
+		for (Slot slot : menu.slots) {
+			if (slot.container instanceof Inventory && slot.getItem().isEmpty()) return slot.index;
+		}
+		return -1;
+	}
+
+	private static int freeSlots(LocalPlayer player) {
+		int free = 0;
+		for (ItemStack stack : player.getInventory().getNonEquipmentItems()) if (stack.isEmpty()) free++;
+		return free;
+	}
+
+	private static void click(Minecraft mc, AbstractContainerMenu menu, int slot, ContainerInput input) {
+		mc.gameMode.handleContainerInput(menu.containerId, slot, 0, input, mc.player);
+	}
+}

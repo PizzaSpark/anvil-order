@@ -14,6 +14,17 @@ import org.slf4j.LoggerFactory;
 public final class AnvilOrderConfig {
 	public enum Side { AUTO, RIGHT, LEFT }
 
+	/** Ticks between automated clicks. */
+	public enum Speed {
+		SLOW(8), NORMAL(4), FAST(2);
+
+		public final int ticks;
+
+		Speed(int ticks) {
+			this.ticks = ticks;
+		}
+	}
+
 	private static final Logger LOGGER = LoggerFactory.getLogger("anvil-order");
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("anvil-order.json");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -32,6 +43,12 @@ public final class AnvilOrderConfig {
 	public Solver.Objective defaultObjective = Solver.Objective.LEVELS;
 	/** Click sounds on the mod's buttons. */
 	public boolean sounds = true;
+	/** Let the mod click for you: fetch books from chests in reach and do the anvil steps. Off by default. */
+	public boolean automation = false;
+	/** How fast automation clicks. */
+	public Speed speed = Speed.NORMAL;
+	/** Automation may look in chests, barrels and shulker boxes within reach. */
+	public boolean useChests = true;
 
 	public static AnvilOrderConfig get() {
 		if (instance == null) instance = load();
@@ -54,6 +71,7 @@ public final class AnvilOrderConfig {
 	private AnvilOrderConfig sanitized() {
 		if (overlaySide == null) overlaySide = Side.AUTO;
 		if (defaultObjective == null) defaultObjective = Solver.Objective.LEVELS;
+		if (speed == null) speed = Speed.NORMAL;
 		return this;
 	}
 
@@ -74,5 +92,8 @@ public final class AnvilOrderConfig {
 		autoAdvance = d.autoAdvance;
 		defaultObjective = d.defaultObjective;
 		sounds = d.sounds;
+		automation = d.automation;
+		speed = d.speed;
+		useChests = d.useChests;
 	}
 }

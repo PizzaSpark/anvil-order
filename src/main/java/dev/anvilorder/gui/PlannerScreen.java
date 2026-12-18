@@ -1,6 +1,9 @@
 package dev.anvilorder.gui;
 
 import dev.anvilorder.AnvilOrderClient;
+import dev.anvilorder.auto.Automation;
+import dev.anvilorder.auto.ChestBook;
+import dev.anvilorder.config.AnvilOrderConfig;
 import dev.anvilorder.plan.Catalog;
 import dev.anvilorder.plan.Ingredient;
 import dev.anvilorder.plan.InventoryScan;
@@ -10,6 +13,7 @@ import dev.anvilorder.plan.Planner;
 import dev.anvilorder.plan.Stacks;
 import dev.anvilorder.solver.Solver;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +82,9 @@ public class PlannerScreen extends Screen {
 		}
 		PlanState.invTarget = t;
 		invTargetStack = t >= 0 ? scan.targets().get(t) : null;
-		candidates = Planner.analyze(invTargetStack, scan.books());
+		Map<Integer, ItemStack> books = new LinkedHashMap<>(scan.books());
+		if (chestsAllowed()) PlanState.chestBooks.forEach((key, book) -> books.put(key, book.stack()));
+		candidates = Planner.analyze(invTargetStack, books);
 		if (PlanState.invPicked == null) {
 			picked = Planner.autoSelect(candidates);
 		} else {
@@ -125,6 +131,34 @@ public class PlannerScreen extends Screen {
 			pendingKey = wantedKey;
 			pending = Planner.planAsync(request);
 		}
+	}
+
+	private static boolean chestsAllowed() {
+		return Automation.enabled() && AnvilOrderConfig.get().useChests;
+	}
+
+	/** Chest books the current pick needs fetched. */
+	private List<ChestBook> booksToFetch() {
+		List<ChestBook> out = new ArrayList<>();
+		for (int key : picked) {
+			ChestBook book = PlanState.chestBooks.get(key);
+			if (book != null && key >= Automation.CHEST_KEY_BASE) out.add(book);
+		}
+		return out;
+	}
+
+	/** Looks through nearby chests, then comes back here. Public for the game test. */
+	public void scanChests() {
+		Automation.scan(() -> minecraft.gui.setScreen(new PlannerScreen()));
+	}
+
+	/** "Do it for me": fetch, go to the anvil, do every step. Public for the game test; false if it can't start. */
+	public boolean startAutomation() {
+		if (!PlanState.inventoryMode || !planCurrent() || !plan.possible()) return false;
+		List<ChestBook> fetch = booksToFetch();
+		if (Automation.problem(plan, 0, fetch.size(), false) != null) return false;
+		Automation.start(plan, fetch);
+		return Automation.running();
 	}
 
 	private boolean planCurrent() {
@@ -418,6 +452,14 @@ public class PlannerScreen extends Screen {
 
 		int row = 22;
 		int ry = cy + 1;
+		if (chestsAllowed()) {
+			// first row: look in the chests within reach
+			Component label = Component.literal(Ui.fit(font, Component.translatable(PlanState.chestBooks.isEmpty()
+				? "anvilorder.auto.scan" : "anvilorder.auto.rescan").getString(), w - 18));
+			Ui.button(g, font, hits, x + 5, ry + 3, w - 10, 13, label, false, !Automation.running(), this::scanChests);
+			ry += 19;
+		}
+		int listTop = ry;
 		List<Planner.BookCandidate> sorted = new ArrayList<>(candidates);
 		sorted.sort((a, b) -> Boolean.compare(b.usable(), a.usable()));
 		for (Planner.BookCandidate c : sorted) {
@@ -438,6 +480,9 @@ public class PlannerScreen extends Screen {
 			if (!c.usable()) {
 				sub = c.problem();
 				subColor = Ui.BAD;
+			} else if (c.slot() >= Automation.CHEST_KEY_BASE) {
+				sub = Component.translatable("anvilorder.book.in_chest");
+				subColor = Ui.MAGIC;
 			} else if (c.work() > 0) {
 				sub = Component.translatable("anvilorder.book.worked", c.work());
 				subColor = Ui.MUTED;
@@ -450,9 +495,9 @@ public class PlannerScreen extends Screen {
 			if (hover) g.setTooltipForNextFrame(font, c.stack(), g.mouseX(), g.mouseY());
 			ry += row;
 		}
-		int used = sorted.size() * row + 2;
+		int used = listTop - cy + sorted.size() * row + 2;
 		if (sorted.isEmpty()) {
-			int ty = cy + 6;
+			int ty = listTop + 5;
 			for (var line : font.split(Component.translatable("anvilorder.empty.books"), w - 12)) {
 				g.text(font, line, x + 6, ty, Ui.FAINT, false);
 				ty += 10;
@@ -489,7 +534,7 @@ public class PlannerScreen extends Screen {
 
 	// Column C: the plan
 	private void drawPlan(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-		int footer = planCurrent() && plan.possible() ? 40 : 0;
+		int footer = planCurrent() && plan.possible() ? (autoAllowed() ? 52 : 40) : 0;
 		int cy = beginColumn(g, COL_C, x, y, w, h, Component.translatable("anvilorder.col.plan"), footer);
 
 		// Objective toggle in the header
@@ -568,6 +613,10 @@ public class PlannerScreen extends Screen {
 		}
 	}
 
+	private static boolean autoAllowed() {
+		return Automation.enabled() && PlanState.inventoryMode;
+	}
+
 	private void drawTotals(GuiGraphicsExtractor g, int x, int y, int w, int h) {
 		g.fill(x + 1, y, x + w - 1, y + 1, Ui.BORDER);
 		MutableComponent total = Component.translatable("anvilorder.total", plan.totalLevels);
@@ -575,10 +624,31 @@ public class PlannerScreen extends Screen {
 		g.text(font, Component.translatable("anvilorder.total.xp", String.format("%,d", plan.totalXp)), x + 7 + font.width(total) + 5, y + 6, Ui.MUTED, false);
 		g.text(font, Ui.fit(font, Component.translatable("anvilorder.total.detail", plan.highestStep(), plan.finalPenalty).getString(), w - 14), x + 7, y + 15, Ui.FAINT, false);
 
+		int by = y + 25;
+		Component problem = null;
+		if (autoAllowed()) {
+			int fetch = booksToFetch().size();
+			problem = Automation.problem(plan, 0, fetch, false);
+			Component check = problem != null ? problem : fetch > 0
+				? Component.translatable("anvilorder.auto.ready_fetch", fetch)
+				: Component.translatable("anvilorder.auto.ready");
+			g.text(font, Ui.fit(font, check.getString(), w - 14), x + 7, y + 26, problem == null ? Ui.GOOD : Ui.BAD, false);
+			by = y + 37;
+		}
 		boolean following = PlanState.following != null && PlanState.following.key.equals(plan.key);
 		Component label = Component.translatable(following ? "anvilorder.following" : "anvilorder.follow");
 		int bw = font.width(label) + 16;
-		Ui.button(g, font, hits, x + w - bw - 6, y + 25, bw, 13, label, following, true, () -> {
+		if (autoAllowed()) {
+			// two buttons side by side, sharing the column's width
+			int half = (w - 16) / 2;
+			bw = Math.min(bw, half);
+			Component auto = Component.translatable("anvilorder.auto.start");
+			int aw = Math.min(font.width(auto) + 16, half);
+			Ui.button(g, font, hits, x + w - bw - aw - 10, by, aw, 13, Component.literal(Ui.fit(font, auto.getString(), aw - 6)),
+				problem == null, problem == null && !Automation.running(), this::startAutomation);
+			label = Component.literal(Ui.fit(font, label.getString(), bw - 6));
+		}
+		Ui.button(g, font, hits, x + w - bw - 6, by, bw, 13, label, following, true, () -> {
 			if (following) {
 				PlanState.stopFollowing();
 			} else {

@@ -27,6 +27,14 @@ A client-side Fabric mod for Minecraft Java Edition **26.4.1**. It's the in-game
 
 Every step is kept under 40 levels, so you never hit "Too Expensive!".
 
+### Automation (optional, off by default)
+
+Turn it on in the settings and the mod clicks for you: **Check nearby chests** adds books from
+chests, barrels and shulker boxes within reach, and **Do it for me** checks your levels, free space
+and that an anvil is in reach, then fetches the books, opens the anvil and does every step. It
+checks each price against the plan and stops on anything unexpected; press O or Stop to stop it.
+It never moves you. Some servers don't allow automation, so check before using it there.
+
 ## Requirements
 
 - Minecraft 26.4.1, Fabric Loader 0.20.1+, Fabric API
@@ -48,7 +56,8 @@ Inside the `minecraft-mods` workspace (it provides Java 25 and Gradle's cache in
 ```
 .\build.ps1                    # jar in build\libs
 .\build.ps1 test               # solver unit tests
-.\build.ps1 runClientGameTest  # opens the game, tests the planner, anvil guide and Mod Menu, saves screenshots
+.\build.ps1 runClientGameTest  # opens the game, tests the planner, anvil guide, automation and Mod Menu, saves screenshots
+.\build.ps1 export             # release jar to <workspace>/exports/anvil-order/anvil-order-<version>+mc<minecraft>.jar
 ```
 
 ## Icon

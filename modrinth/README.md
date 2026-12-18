@@ -14,7 +14,7 @@ This is the "Versions" page: one upload per release.
 
 | Field | Value |
 | --- | --- |
-| File | `build/libs/anvil-order-1.0.0.jar` (not the `-sources` jar). Build it with `.\build.ps1` |
+| File | `exports/anvil-order/anvil-order-0.1.0+mc26.4.1.jar` in the workspace root. Make it with `.\build.ps1 export` |
 | Version number | `0.1.0` (must match `mod_version` in `gradle.properties`) |
 | Version title | `Anvil Order 0.1.0` |
 | Release channel | Release |
@@ -40,8 +40,10 @@ Upload in this order; mark the first one **Featured**.
 | `gallery/3-anvil-guide.png` | Anvil guide | The next step beside the anvil, with the item to use outlined. |
 | `gallery/4-anvil-ready.png` | Ready to take | The slots turn green when the right stacks are in. |
 | `gallery/5-all-done.png` | Done | Every step checked off, with the finished item. |
-| `gallery/6-settings.png` | Settings | Guide on or off, its side, highlights, auto-advance, default goal and sounds. |
-| `gallery/7-mod-menu.png` | Mod Menu | Configure it from Mod Menu. |
+| `gallery/6-chest-books.png` | Books from nearby chests | With automation on, it checks chests within reach and plans with their books too. |
+| `gallery/7-do-it-for-me.png` | Do it for me | Automation fetches the books and does every anvil step, checking each price. |
+| `gallery/8-settings.png` | Settings | Guide, highlights, auto-advance, default goal, sounds, and automation (off by default). |
+| `gallery/9-mod-menu.png` | Mod Menu | Configure it from Mod Menu. |
 
 ## 5. External links
 

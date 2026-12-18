@@ -1,5 +1,6 @@
 package dev.anvilorder.plan;
 
+import dev.anvilorder.auto.ChestBook;
 import dev.anvilorder.solver.Solver;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,6 +21,8 @@ public final class PlanState {
 	public static Integer invTarget;
 	/** Picked book slots; null means "choose for me". */
 	public static Set<Integer> invPicked;
+	/** Books seen in nearby chests by the last scan, keyed from {@code Automation.CHEST_KEY_BASE}. */
+	public static final Map<Integer, ChestBook> chestBooks = new LinkedHashMap<>();
 
 	// Following at the anvil
 	public static Plan following;
