@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "dev.anvilorder.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["ContainerScreenAccessor"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

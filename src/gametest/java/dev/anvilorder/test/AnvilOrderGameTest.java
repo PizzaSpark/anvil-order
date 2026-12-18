@@ -1,0 +1,140 @@
+package dev.anvilorder.test;
+
+import dev.anvilorder.gui.AnvilOverlay;
+import dev.anvilorder.gui.PlannerScreen;
+import dev.anvilorder.plan.Catalog;
+import dev.anvilorder.plan.Plan;
+import dev.anvilorder.plan.PlanState;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+
+public class AnvilOrderGameTest implements FabricClientGameTest {
+	private static final String[] BOOKS = {
+		"sharpness\":5", "unbreaking\":3", "mending\":1", "looting\":3", "fire_aspect\":2",
+		"sweeping_edge\":3", "smite\":5", "protection\":4"
+	};
+
+	@Override
+	public void runTest(ClientGameTestContext ctx) {
+		try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+			TestServerContext server = sp.getServer();
+			ctx.waitTicks(40);
+			server.runCommand("gamemode survival @a");
+			server.runCommand("xp add @a 60 levels");
+			server.runCommand("give @a diamond_sword");
+			for (String book : BOOKS) server.runCommand("give @a enchanted_book[stored_enchantments={\"minecraft:" + book + "}]");
+			ctx.waitTicks(10);
+
+			// 1. Hand-picked planner: a netherite-sword-style god sword
+			ctx.runOnClient(mc -> {
+				Catalog catalog = Catalog.get(mc.level.registryAccess());
+				PlanState.inventoryMode = false;
+				for (int i = 0; i < catalog.groups.size(); i++) {
+					if (catalog.groups.get(i).contains(new ItemStack(Items.DIAMOND_SWORD))) PlanState.groupIndex = i;
+				}
+				PlanState.manual.clear();
+				PlanState.manual.put("minecraft:sharpness", 5);
+				PlanState.manual.put("minecraft:unbreaking", 3);
+				PlanState.manual.put("minecraft:mending", 1);
+				PlanState.manual.put("minecraft:looting", 3);
+				PlanState.manual.put("minecraft:fire_aspect", 2);
+				PlanState.manual.put("minecraft:sweeping_edge", 3);
+				PlanState.manual.put("minecraft:knockback", 2);
+			});
+			ctx.setScreen(PlannerScreen::new);
+			ctx.waitTicks(30);
+			ctx.takeScreenshot("anvil-order-1-planner-manual");
+
+			// 2. Same screen, planning from the inventory
+			ctx.runOnClient(mc -> PlanState.inventoryMode = true);
+			ctx.waitTicks(30);
+			ctx.takeScreenshot("anvil-order-2-planner-inventory");
+			ctx.setScreen(() -> null);
+			ctx.waitTicks(5);
+
+			// 3. Open a real anvil
+			server.runOnServer(s -> {
+				ServerPlayer p = s.getPlayerList().getPlayers().getFirst();
+				BlockPos pos = p.blockPosition().offset(1, 0, 0);
+				p.level().setBlockAndUpdate(pos, Blocks.ANVIL.defaultBlockState());
+				p.openMenu(new SimpleMenuProvider((id, inv, pl) -> new AnvilMenu(id, inv, ContainerLevelAccess.create(p.level(), pos)),
+					Component.translatable("container.repair")));
+			});
+			ctx.waitForScreen(AnvilScreen.class);
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("anvil-order-3-anvil-idle");
+
+			// 4. Sword into the left slot, then "Plan from inventory"
+			server.runOnServer(s -> {
+				ServerPlayer p = s.getPlayerList().getPlayers().getFirst();
+				AnvilMenu m = (AnvilMenu) p.containerMenu;
+				for (int i = 3; i < m.slots.size(); i++) {
+					if (m.getSlot(i).getItem().is(Items.DIAMOND_SWORD)) {
+						m.clicked(i, 0, ContainerInput.QUICK_MOVE, p);
+						break;
+					}
+				}
+			});
+			ctx.waitTicks(5);
+			ctx.runOnClient(mc -> AnvilOverlay.planFromInventory((AnvilScreen) mc.gui.screen()));
+			ctx.waitFor(mc -> PlanState.following != null, 200);
+			ctx.waitTicks(5);
+			ctx.takeScreenshot("anvil-order-4-anvil-following");
+
+			// 5. Do every step for real and check the guide keeps up
+			int steps = ctx.computeOnClient(mc -> PlanState.following.steps.size());
+			for (int n = 0; n < steps; n++) {
+				Plan plan = ctx.computeOnClient(mc -> PlanState.following);
+				Plan.Step step = ctx.computeOnClient(mc -> PlanState.currentStep());
+				server.runOnServer(s -> {
+					ServerPlayer p = s.getPlayerList().getPlayers().getFirst();
+					AnvilMenu m = (AnvilMenu) p.containerMenu;
+					place(m, p, AnvilMenu.INPUT_SLOT, plan, step.target());
+					place(m, p, AnvilMenu.ADDITIONAL_SLOT, plan, step.sacrifice());
+				});
+				ctx.waitTicks(5);
+				boolean ready = ctx.computeOnClient(mc -> PlanState.ready);
+				if (!ready) throw new AssertionError("Step " + (n + 1) + " inputs placed but overlay not ready");
+				if (n == 0) ctx.takeScreenshot("anvil-order-5-anvil-ready");
+				int cost = ctx.computeOnClient(mc -> ((AnvilScreen) mc.gui.screen()).getMenu().getCost());
+				if (cost != step.levels()) throw new AssertionError("Step " + (n + 1) + ": anvil says " + cost + " levels, plan says " + step.levels());
+				server.runOnServer(s -> {
+					ServerPlayer p = s.getPlayerList().getPlayers().getFirst();
+					p.containerMenu.clicked(AnvilMenu.RESULT_SLOT, 0, ContainerInput.QUICK_MOVE, p);
+				});
+				ctx.waitTicks(5);
+				int now = ctx.computeOnClient(mc -> PlanState.step);
+				if (now != n + 1) throw new AssertionError("Overlay did not advance after step " + (n + 1) + " (at " + now + ")");
+			}
+			ctx.takeScreenshot("anvil-order-6-anvil-done");
+		}
+	}
+
+	/** Puts a stack matching {@code want} into the anvil slot, moving whatever was there back to the inventory. */
+	private static void place(AnvilMenu m, ServerPlayer p, int slot, Plan plan, Plan.Operand want) {
+		if (plan.matches(m.getSlot(slot).getItem(), want)) return;
+		if (!m.getSlot(slot).getItem().isEmpty()) m.clicked(slot, 0, ContainerInput.QUICK_MOVE, p);
+		for (int i = 3; i < m.slots.size(); i++) {
+			ItemStack stack = m.getSlot(i).getItem();
+			if (plan.matches(stack, want)) {
+				m.getSlot(slot).set(stack.copy());
+				m.getSlot(i).set(ItemStack.EMPTY);
+				return;
+			}
+		}
+		throw new AssertionError("No stack in the inventory matches " + want.display());
+	}
+}
