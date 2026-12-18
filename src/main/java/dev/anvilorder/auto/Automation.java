@@ -90,6 +90,7 @@ public final class Automation {
 	public static void scan(Runnable after) {
 		Minecraft mc = Minecraft.getInstance();
 		if (!enabled() || running() || mc.player == null) return;
+		if (!claimOrSay()) return;
 		mc.gui.setScreen(null);
 		queue.clear();
 		queue.addAll(storageTargets(mc));
@@ -151,6 +152,8 @@ public final class Automation {
 		}
 		if (fromChests > freeSlots(player)) return Component.translatable("anvilorder.auto.need_space", fromChests);
 		if (!atAnvil && findAnvil(mc) == null) return Component.translatable("anvilorder.auto.no_anvil");
+		String busy = AutomationLock.otherHolder();
+		if (busy != null) return Component.translatable("anvilorder.auto.busy", busy);
 		return null;
 	}
 
@@ -163,6 +166,7 @@ public final class Automation {
 			say(problem);
 			return;
 		}
+		if (!claimOrSay()) return;
 		mc.gui.setScreen(null);
 		anvilCheckedAt = Long.MIN_VALUE;
 		anvilPos = findAnvil(mc);
@@ -183,13 +187,22 @@ public final class Automation {
 			say(problem);
 			return;
 		}
+		if (!claimOrSay()) return;
 		beginAnvil();
+	}
+
+	/** Takes the shared automation lock, or says which of our other mods is busy. */
+	private static boolean claimOrSay() {
+		if (AutomationLock.claim()) return true;
+		say(Component.translatable("anvilorder.auto.busy", AutomationLock.otherHolder()));
+		return false;
 	}
 
 	public static void stop(Component why) {
 		Minecraft mc = Minecraft.getInstance();
 		boolean inStorage = stage == Stage.SCAN || stage == Stage.FETCH;
 		stage = Stage.IDLE;
+		AutomationLock.release();
 		if (walking) {
 			walker.stop();
 			walking = false;
@@ -210,9 +223,13 @@ public final class Automation {
 	// ---- ticking --------------------------------------------------------------------------------
 
 	public static void tick(Minecraft mc) {
-		if (stage == Stage.IDLE) return;
+		if (stage == Stage.IDLE) {
+			AutomationLock.release(); // done, or finished on its own last tick
+			return;
+		}
 		if (mc.player == null || mc.level == null) {
 			stage = Stage.IDLE;
+			AutomationLock.release();
 			return;
 		}
 		if (cooldown > 0) {

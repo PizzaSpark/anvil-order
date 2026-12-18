@@ -12,10 +12,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** The mark key (look at a chest, press it) and the purple outline around marked chests nearby. */
+/** The mark key (look at a chest, press it) and the amber outline and "Books" tag around marked chests nearby. */
 public final class ChestMarking {
-	private static final int OUTLINE = 0xFFB58CFF;
+	private static final int OUTLINE = 0xFFF2A93B; // Anvil Order amber: each of our mods has its own color
 	private static final int OUTLINE_RANGE = 24;
+	/** Says which mod marked it, since our other mods mark chests too. */
+	private static final Component TAG = Component.translatable("anvilorder.mark.tag");
 
 	private ChestMarking() {}
 
@@ -48,6 +50,7 @@ public final class ChestMarking {
 					box = box.minmax(new AABB(ChestBlock.getConnectedBlockPos(pos, state)));
 				}
 				Gizmos.cuboid(box.inflate(0.002), GizmoStyle.stroke(OUTLINE, 2.5f));
+				Gizmos.billboardTextOverBlock(TAG.getString(), pos, 0, OUTLINE, 1.0f);
 			}
 		}
 	}

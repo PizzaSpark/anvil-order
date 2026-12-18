@@ -2,6 +2,7 @@ package dev.anvilorder.test;
 
 import dev.anvilorder.gui.AnvilOverlay;
 import dev.anvilorder.auto.Automation;
+import dev.anvilorder.auto.AutomationLock;
 import dev.anvilorder.auto.BaritoneWalker;
 import dev.anvilorder.auto.MarkedChests;
 import dev.anvilorder.auto.Walker;
@@ -312,6 +313,18 @@ public class AnvilOrderGameTest implements FabricClientGameTest {
 				return !be.getItem(20).isEmpty();
 			});
 			if (!fireAspectStayed) throw new AssertionError("Automation took a book from an unmarked chest");
+			// 9. One automation at a time across our mods: a lock held by another mod blocks the start
+			boolean released = ctx.computeOnClient(mc -> net.fabricmc.loader.api.FabricLoader.getInstance().getObjectShare().get(AutomationLock.KEY) == null);
+			if (!released) throw new AssertionError("Automation lock still held after finishing");
+			ctx.runOnClient(mc -> net.fabricmc.loader.api.FabricLoader.getInstance().getObjectShare().put(AutomationLock.KEY, "villager-trade-finder"));
+			ctx.setScreen(PlannerScreen::new);
+			ctx.waitTicks(5);
+			ctx.runOnClient(mc -> ((PlannerScreen) mc.gui.screen()).scanChests());
+			ctx.waitTicks(5);
+			boolean blocked = ctx.computeOnClient(mc -> !Automation.running()
+				&& Automation.status() != null && Automation.status().getString().contains("already doing something"));
+			if (!blocked) throw new AssertionError("Another mod's lock should block automation, status: " + ctx.computeOnClient(mc -> String.valueOf(Automation.status())));
+			ctx.runOnClient(mc -> net.fabricmc.loader.api.FabricLoader.getInstance().getObjectShare().remove(AutomationLock.KEY));
 			ctx.runOnClient(mc -> {
 				Automation.walker = new BaritoneWalker();
 				MarkedChests.clear(mc);

@@ -119,5 +119,7 @@
 	"anvilorder.mark.look": "Look at a chest, barrel or shulker box to mark it",
 	"anvilorder.auto.walking": "Walking there with Baritone...",
 	"anvilorder.settings.baritone": "Walk with Baritone",
-	"anvilorder.settings.baritone.hint": "Walk to marked chests and an anvil up to 32 blocks away."
+	"anvilorder.settings.baritone.hint": "Walk to marked chests and an anvil up to 32 blocks away.",
+	"anvilorder.auto.busy": "%s is already doing something. Stop it first",
+	"anvilorder.mark.tag": "Books"
 }

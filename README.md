@@ -33,7 +33,7 @@ Turn it on in the settings and the mod clicks for you: **Check nearby chests** a
 chests, barrels and shulker boxes within reach, and **Do it for me** checks your levels, free space
 and that an anvil is in reach, then fetches the books, opens the anvil and does every step. It
 checks each price against the plan and stops on anything unexpected; press O or Stop to stop it.
-**Book chests:** look at a chest, barrel or shulker box and press **B** to mark it (a purple outline
+**Book chests:** look at a chest, barrel or shulker box and press **B** to mark it (a amber outline with a "Books" tag
 shows marked ones nearby; press B again to unmark). Once a world has marked chests, automation only
 takes books from those and leaves every other chest alone.
 
